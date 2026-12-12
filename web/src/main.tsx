@@ -5,6 +5,7 @@ import { BrowserRouter, Link, NavLink, Routes, Route, useLocation, useNavigate }
 import { Toaster } from 'sonner'
 import {
   PanelLeft,
+  MessageCircle,
   Search,
   Plus,
   LayoutDashboard,
@@ -25,6 +26,7 @@ import {
 import { useData, useHealth, allTasks, shortTitle, type Modal, type Meeting } from './data'
 import { Button } from './components/ui/button'
 import { Home, Library, Tasks, Decisions, Detail } from './Pages'
+import { MeetingChat } from './MeetingChat'
 import { Importer } from './Importer'
 import { Dialogs } from './Dialogs'
 import { SchedulePage } from './MeetingControls'
@@ -37,6 +39,7 @@ const paths = [
   ['/', '工作台', LayoutDashboard],
   ['/meetings', '会议纪要', Files],
   ['/schedule', '会议排期', CalendarDays],
+  ['/chat', '会议问答', MessageCircle],
   ['/tasks', '任务看板', Columns3],
   ['/decisions', '决策记录', BookOpenCheck],
 ] as const
@@ -123,6 +126,7 @@ function Shell() {
           }
         />
         <Route path="/meetings/:id" element={<Detail ms={ms} show={show} key={loc.pathname} />} />
+        <Route path="/chat" element={<MeetingChat meetings={ms} configured={!!health?.deepagents} show={show} />} />
         <Route path="/tasks" element={<Tasks ms={ms} show={show} />} />
         <Route path="/decisions" element={<Decisions ms={ms} show={show} />} />
         <Route
