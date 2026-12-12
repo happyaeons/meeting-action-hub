@@ -777,6 +777,12 @@ export function Tasks({ ms, show }: Props) {
   const reasons = unique(byOwner.flatMap((t) => t.risks))
   const reason = reasons.includes(risk) ? risk : ''
   const filter = params.get('filter') || 'all'
+  const sort = params.get('sort') === 'latest' ? 'latest' : 'earliest'
+  const setOption = (name: 'filter' | 'sort', value: string) => {
+    const next = new URLSearchParams(params)
+    next.set(name, value)
+    set(next)
+  }
   const save = useSave()
   const all = byOwner.filter((t) => !reason || t.risks.includes(reason))
   const groups: Record<string, [string, (a: Task) => boolean]> = {
@@ -788,8 +794,10 @@ export function Tasks({ ms, show }: Props) {
     overdue: ['已逾期', overdue],
   }
   const tasks = all.filter((groups[filter] || groups.all)[1])
-    .sort((a, b) => Number(overdue(b)) - Number(overdue(a)) ||
-      (a.due || '9999').localeCompare(b.due || '9999'))
+    .sort((a, b) => {
+      if (!a.due || !b.due) return Number(!a.due) - Number(!b.due)
+      return sort === 'latest' ? b.due.localeCompare(a.due) : a.due.localeCompare(b.due)
+    })
   const priority = (task: Task) => overdue(task) ? '已逾期' : task.risks[0]
   const openTask = (task: Task) => show({ type: 'task', item: task })
   const [drag, setDrag] = useState<Task | null>(null)
@@ -809,6 +817,10 @@ export function Tasks({ ms, show }: Props) {
           <button className="filter" aria-pressed={view === 'board'} onClick={() => setView('board')}>看板</button>
           <button className="filter" aria-pressed={view === 'table'} onClick={() => setView('table')}>表格</button>
           <MeetingFilter ms={ms} mid={mid} set={choose} />
+          <select className="filter" aria-label="按截止日期排序" value={sort} onChange={e => setOption('sort', e.target.value)}>
+            <option value="earliest">截止日期：从早到晚</option>
+            <option value="latest">截止日期：从晚到早</option>
+          </select>
           <select
             aria-label="按负责人筛选"
             className="filter"
@@ -838,7 +850,7 @@ export function Tasks({ ms, show }: Props) {
           <button
             key={key}
             className={filter === key ? 'selected' : ''}
-            onClick={() => set({ filter: key })}
+            onClick={() => setOption('filter', key)}
           >
             {label} <b>{all.filter(check).length}</b>
           </button>
