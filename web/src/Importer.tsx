@@ -428,6 +428,8 @@ export function Importer({
     try {
       if (transcript) {
         const list = await request<ImportData[]>('/import', { ...form(file), signal: controller.signal })
+        setExcluded([])
+        setBatchResults([])
         sheets(list)
         useSheet(list[0], 0, true)
       } else {
@@ -526,6 +528,62 @@ export function Importer({
       navigate('/meetings/' + result.id)
     } catch (e) {
       setError(message(e))
+      setBusy(null)
+    }
+  }
+  const [excluded, setExcluded] = useState<number[]>([])
+  const [batchResults, setBatchResults] = useState<{ title: string; status: string; id?: string }[]>([])
+  const canBatch = mode === 'file' && data.length > 1 && !appointment && !revision
+  const batchSize = data.length - excluded.length
+
+  async function generateBatch() {
+    const controller = new AbortController()
+    pending.current = controller
+    setError('')
+    setBatchResults([])
+    setBusy({ stage: 'parse' })
+    try {
+      for (const [i, draft] of data.entries()) {
+        if (controller.signal.aborted) break
+        if (excluded.includes(i)) continue
+        const meeting = i === index
+          ? { ...draft, title, date, kind, project, start_time: startTime, end_time: endTime, rows: withNames() }
+          : draft
+        const finalRows = meeting.rows.map(r => ({ ...r, text: r.text.replace(/[\r\n]+/g, ' ') }))
+        try {
+          if (!meeting.title.trim() || finalRows.some(r => !r.text.trim()))
+            throw new Error('请补齐标题和空白发言')
+          const result = await stream<{ id: string; existing: boolean }>(
+            '/meetings',
+            {
+              ...post({
+                title: meeting.title,
+                date: meeting.date,
+                kind: meeting.kind,
+                attendees: meeting.attendees,
+                project: meeting.project,
+                start_time: meeting.start_time,
+                end_time: meeting.end_time,
+                rows: finalRows,
+                text: serialize(finalRows),
+                engine,
+              }),
+              signal: controller.signal,
+            },
+            setBusy,
+          )
+          setBatchResults(previous => [...previous, {
+            title: meeting.title,
+            status: result.existing ? '已存在' : '已生成',
+            id: result.id,
+          }])
+        } catch (e) {
+          if (controller.signal.aborted) break
+          setBatchResults(previous => [...previous, { title: meeting.title, status: message(e) }])
+        }
+      }
+    } finally {
+      await qc.invalidateQueries({ queryKey: ['meetings'] })
       setBusy(null)
     }
   }
@@ -693,9 +751,25 @@ export function Importer({
                     <ChevronRight />
                   </button>
                 )}
+                {canBatch && (
+                  <fieldset className="field" disabled={!!busy}>
+                    <legend>选择要批量导入的会议（{batchSize} / {data.length}）</legend>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setExcluded(batchSize ? data.map((_, i) => i) : [])}>
+                      {batchSize ? '取消全选' : '全选'}
+                    </Button>
+                    {data.map((d, i) => (
+                      <label className="fresh" key={i}>
+                        <input type="checkbox" checked={!excluded.includes(i)} onChange={event =>
+                          setExcluded(previous => event.target.checked ? previous.filter(j => j !== i) : [...previous, i])
+                        } />
+                        {i === index ? title : d.title}
+                      </label>
+                    ))}
+                  </fieldset>
+                )}
                 {data.length > 1 && (
                   <label className="field">
-                    选择要生成纪要的会议
+                    预览单场会议
                     <select
                       value={index}
                       disabled={!!busy}
@@ -919,9 +993,21 @@ export function Importer({
               ? '音频和文字仅在本机处理。'
               : '将向已配置的模型发送标题、日期、时区和逐行发言（含姓名、时间和来源行号）。录音保留在本机。'}
           </div>
+          {canBatch && (
+            <>
+              <Button disabled={!!busy || !batchSize} className="w-full" onClick={() => void generateBatch()}>
+                {busy ? `批量导入 · 已处理 ${batchResults.length} / ${batchSize}` : `批量导入并生成（${batchSize}）`}
+              </Button>
+              {!!batchResults.length && <ul aria-label="批量导入结果" aria-live="polite">
+                {batchResults.map((result, i) => <li key={i}>
+                  {result.id ? <Link to={'/meetings/' + result.id}>{result.title}</Link> : result.title} · {result.status}
+                </li>)}
+              </ul>}
+            </>
+          )}
           <Button disabled={!canGenerate} onClick={generate} className="w-full">
             <WandSparkles />
-            {busy ? progress[busy.stage] : revision ? '重新提取并保存新版' : '生成会议纪要'}
+            {busy ? progress[busy.stage] : revision ? '重新提取并保存新版' : canBatch ? '仅生成当前会议' : '生成会议纪要'}
           </Button>
           <Button asChild variant="ghost" className="w-full">
             <Link
