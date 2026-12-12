@@ -1722,7 +1722,8 @@ progress::-webkit-progress-value {
 .dialog-head .tool {
   margin-right: -6px;
 }
-.dialog.evidence {
+.dialog.evidence,
+.dialog.task {
   inset: 0 0 0 auto;
   width: min(510px, 97vw);
   height: 100dvh;
@@ -2457,3 +2458,29 @@ progress::-webkit-progress-value {
 .fresh input {
   accent-color: var(--purple);
 }
+
+.compact-board .lane { min-height: 0; gap: 7px; }
+.compact-board .lane > h3 {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0;
+  padding: 5px;
+  background: inherit;
+}
+.compact-board .task-card { padding: 10px; }
+.compact-board .task-card h3 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  margin: 0 0 4px;
+}
+.compact-board .task-card small { display: block; margin-bottom: 4px; }
+.lane-toggle { margin-left: auto; }
+.task-grid-table { overflow-x: auto; }
+.task-grid-table table { width: 100%; min-width: 620px; border-collapse: collapse; }
+.task-grid-table th, .task-grid-table td { padding: 10px; text-align: left; border-bottom: 1px solid #eeeef6; }
+.task-grid-table td:first-child { min-width: 165px; }
+.task-grid-table button { text-align: left; text-decoration: underline; }

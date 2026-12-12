@@ -540,6 +540,7 @@ export function Detail({ ms, show }: Props) {
               导出 Markdown
             </a>
           </Button>
+          <Button variant="secondary" onClick={() => show({ type: 'plan', meeting: m })}>编辑会议</Button>
           <Controls m={m} show={show} />
         </div>
       </div>
@@ -761,6 +762,10 @@ function MeetingFilter({ ms, mid, set }: { ms: Meeting[]; mid: string; set: (id:
 }
 export function Tasks({ ms, show }: Props) {
   const [params, set] = useSearchParams()
+  const [view, setView] = useState(() => window.matchMedia('(max-width: 760px)').matches ? 'table' : 'board')
+  const [showDone, setShowDone] = useState(false)
+  const today = new Date().toLocaleDateString('sv-SE')
+  const overdue = (task: Task) => !!task.due && task.due < today && task.status !== 'done'
   const [selected, choose] = useState(''),
     [person, pick] = useState(''),
     [risk, setRisk] = useState('')
@@ -780,8 +785,13 @@ export function Tasks({ ms, show }: Props) {
     commit: ['口头承诺', (a) => !!a.commitment],
     owner: ['待认领', (a) => !a.owner],
     due: ['缺日期', (a) => !a.due],
+    overdue: ['已逾期', overdue],
   }
   const tasks = all.filter((groups[filter] || groups.all)[1])
+    .sort((a, b) => Number(overdue(b)) - Number(overdue(a)) ||
+      (a.due || '9999').localeCompare(b.due || '9999'))
+  const priority = (task: Task) => overdue(task) ? '已逾期' : task.risks[0]
+  const openTask = (task: Task) => show({ type: 'task', item: task })
   const [drag, setDrag] = useState<Task | null>(null)
   const move = (t: Task, to: string) => {
     if (to === t.status) return
@@ -796,6 +806,8 @@ export function Tasks({ ms, show }: Props) {
           <p>拖动卡片或点击任务，即可更新进度。</p>
         </div>
         <div className="flex gap-2 flex-wrap">
+          <button className="filter" aria-pressed={view === 'board'} onClick={() => setView('board')}>看板</button>
+          <button className="filter" aria-pressed={view === 'table'} onClick={() => setView('table')}>表格</button>
           <MeetingFilter ms={ms} mid={mid} set={choose} />
           <select
             aria-label="按负责人筛选"
@@ -832,7 +844,17 @@ export function Tasks({ ms, show }: Props) {
           </button>
         ))}
       </div>
-      <div className="board">
+      {view === 'table' ? <div className="panel task-grid-table">
+        <table aria-label="任务明细">
+          <thead><tr>{['事项', '会议', '负责人', '截止日', '状态', '风险'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
+          <tbody>{tasks.map(t => <tr key={t.id}>
+            <td><button onClick={() => openTask(t)}>{t.title}</button></td>
+            <td>{findMeeting(ms, t.meeting_id).title}</td><td>{t.owner || '待认领'}</td>
+            <td>{t.due || t.raw || '未定日期'}</td><td>{status[t.status]}</td><td>{priority(t) || '—'}</td>
+          </tr>)}</tbody>
+        </table>
+        {!tasks.length && <p className="lane-empty">暂无符合条件的任务</p>}
+      </div> : <div className="board compact-board">
         {(Object.keys(status) as Task['status'][]).map((key) => {
           const cards = tasks.filter((a) => a.status === key)
           return (
@@ -850,63 +872,27 @@ export function Tasks({ ms, show }: Props) {
                 <i />
                 {status[key]}
                 <span>{cards.length}</span>
+                {key === 'done' && cards.length > 0 && <button className="lane-toggle" aria-expanded={showDone} onClick={() => setShowDone(value => !value)}>{showDone ? '折叠' : '展开'}</button>}
               </h3>
-              {cards.map((t) => {
-                const m = findMeeting(ms, t.meeting_id)
-                return (
-                  <article
-                    key={t.id}
-                    className="panel task-card"
-                    draggable
-                    onDragStart={(e) => {
-                      setDrag(t)
-                      e.dataTransfer.setData('text/plain', t.id)
-                    }}
-                    onDragEnd={() => setDrag(null)}
-                  >
-                    <button className="w-full text-left" onClick={() => show({ type: 'task', item: t })}>
-                      <small>{shortTitle(m.title)}</small>
-                      <h3>{t.title}</h3>
-                      <div className="flex flex-wrap gap-1">
-                        {t.risks.map((r) => (
-                          <Tag key={r} code="warn">
-                            {r}
-                          </Tag>
-                        ))}
-                        {t.reviewed ? (
-                          <Tag code="done">人工已核对</Tag>
-                        ) : (
-                          t.commitment && <Tag code="violet">口头承诺</Tag>
-                        )}
-                      </div>
-                      <div className="meta">
-                        <span>
-                          <CalendarDays />
-                          {t.due || t.raw || '未定日期'}
-                        </span>
-                      </div>
-                    </button>
-                    <div className="card-end">
-                      <span>
-                        {t.owner ? (
-                          <>
-                            <Avatar name={t.owner} />
-                            {t.owner}
-                          </>
-                        ) : (
-                          '待认领'
-                        )}
-                      </span>
-                      <Source m={m} ids={t.evidence} show={show} />
-                    </div>
-                  </article>
-                )
-              })}
-              {!cards.length && <p className="lane-empty">暂无任务</p>}
+              {(key !== 'done' || showDone) && cards.map(t => (
+                <article key={t.id} className="panel task-card" draggable
+                  onDragStart={e => {
+                    setDrag(t)
+                    e.dataTransfer.setData('text/plain', t.id)
+                  }}
+                  onDragEnd={() => setDrag(null)}
+                >
+                  <button className="w-full text-left" onClick={() => openTask(t)}>
+                    <h3>{t.title}</h3>
+                    <small>{t.owner || '待认领'} · {t.due || t.raw || '未定日期'}</small>
+                    {priority(t) && <Tag code="warn">{priority(t)}</Tag>}
+                  </button>
+                </article>
+              ))}
             </section>
           )
         })}
-      </div>
+      </div>}
     </>
   )
 }
