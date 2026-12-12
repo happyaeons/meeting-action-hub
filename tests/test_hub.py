@@ -449,3 +449,16 @@ def test_hosted_access_protects_api_and_blocks_cross_origin_writes():
         assert allowed.headers["Cache-Control"] == "private, no-store"
         assert client.post("/api/data", auth=auth, headers={"Origin": "https://other.example"}).status_code == 403
         assert client.post("/api/data", auth=auth, headers={"Origin": "https://hub.example"}).status_code == 200
+
+
+def test_text_only_mode_keeps_text_import_and_disables_transcription(client, monkeypatch):
+    from backend import main
+
+    monkeypatch.setattr(main, "TEXT_ONLY", True)
+    health = client.get("/api/v1/health").json()
+    assert health["text_only"] is True
+    assert health["audio"] is False
+    uploaded = client.post("/api/v1/import", files={"file": ("meeting.txt", "项目结论已确认。".encode())})
+    assert uploaded.status_code == 200
+    assert uploaded.json()[0]["rows"][0]["text"] == "项目结论已确认。"
+    assert client.post("/api/v1/transcribe", files={"file": ("sample.wav", b"test")}).status_code == 404

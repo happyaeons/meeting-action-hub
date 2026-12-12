@@ -83,7 +83,7 @@ export type Trashed = Pick<
   Meeting,
   'id' | 'title' | 'date' | 'start_time' | 'end_time' | 'version' | 'kind'
 > & { deleted_at: string }
-export type Health = { audio: boolean; sample_audio?: boolean; deepagents: boolean; rules?: string }
+export type Health = { audio: boolean; text_only?: boolean; sample_audio?: boolean; deepagents: boolean; rules?: string }
 export type Stage = { stage: string; percent?: number; row?: Turn; message?: string; result?: unknown }
 export type Modal =
   | {
