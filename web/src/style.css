@@ -2484,3 +2484,9 @@ progress::-webkit-progress-value {
 .task-grid-table th, .task-grid-table td { padding: 10px; text-align: left; border-bottom: 1px solid #eeeef6; }
 .task-grid-table td:first-child { min-width: 165px; }
 .task-grid-table button { text-align: left; text-decoration: underline; }
+
+.meeting-chat { padding: 18px; margin-top: 14px; }
+.meeting-chat textarea { width: 100%; }
+.chat-exchange { border-bottom: 1px solid #eeeef6; padding: 12px 0; }
+.chat-exchange p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0; }
+.meeting-chat form { margin-top: 12px; }

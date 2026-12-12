@@ -18,6 +18,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import audio, speech
 from .agents import configured
+from .chat import ChatRequest, answer_meeting
 from .export import markdown
 from .schema import (
     EditAction,
@@ -206,6 +207,22 @@ def analyze(source: Source):
 @api.post("/schedules")
 def schedule(appointment: Schedule):
     return db.schedule(appointment)
+
+
+@api.post("/meetings/{mid}/chat")
+def meeting_chat(mid: str, chat: ChatRequest):
+    meeting = next(iter(db.meetings(mid)), None)
+    if not meeting or meeting["planned"] or not meeting["rows"]:
+        raise HTTPException(404, "未找到有转写的会议")
+    if not chat.question.strip():
+        raise HTTPException(422, "请输入问题")
+    if not configured():
+        raise HTTPException(503, "请先在后端配置 AI 模型（LLM_MODEL 和 OPENAI_API_KEY）")
+    try:
+        return answer_meeting(meeting, chat)
+    except Exception as exc:
+        logger.warning("Meeting chat failed: %s", type(exc).__name__)
+        raise HTTPException(502, "会议问答失败，请检查模型配置或稍后重试") from exc
 
 
 @api.patch("/meetings/{mid}")

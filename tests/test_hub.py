@@ -387,3 +387,41 @@ def test_upgrade_and_empty_restart(tmp_path):
     db = Database(path)
     db.seed()
     assert not db.meetings()
+
+
+def test_meeting_chat_scopes_context_and_validates_citations(client, monkeypatch):
+    from types import SimpleNamespace
+
+    import langchain_openai
+
+    from backend import main
+
+    main.db.seed()
+    meetings = client.get("/api/v1/meetings").json()
+    first, second = meetings[:2]
+    url = f"/api/v1/meetings/{first['id']}/chat"
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    assert client.post(url, json={"question": "有什么结论？"}).status_code == 503
+    assert client.post("/api/v1/meetings/missing/chat", json={"question": "问题"}).status_code == 404
+    monkeypatch.setenv("OPENAI_API_KEY", "test-only")
+    monkeypatch.setenv("LLM_MODEL", "test-model")
+    source = first["rows"][0]["id"]
+
+    class Model:
+        def __init__(self, **kwargs):
+            pass
+
+        def bind(self, **kwargs):
+            return self
+
+        def invoke(self, messages):
+            payload = json.loads(messages[-1][1])
+            assert payload["meeting"]["title"] == first["title"]
+            assert second["title"] not in messages[-1][1]
+            assert payload["history"][0]["text"] == "上一个问题"
+            return SimpleNamespace(content=json.dumps({"answer": "可核对的回答", "sources": [source, "invalid", source]}))
+
+    monkeypatch.setattr(langchain_openai, "ChatOpenAI", Model)
+    result = client.post(url, json={"question": "继续说明", "history": [{"role": "user", "text": "上一个问题"}]})
+    assert result.status_code == 200
+    assert result.json() == {"answer": "可核对的回答", "sources": [source]}

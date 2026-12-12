@@ -540,6 +540,7 @@ export function Detail({ ms, show }: Props) {
               导出 Markdown
             </a>
           </Button>
+          <Button variant="secondary" asChild><Link to={'/chat?meeting=' + m.id}>会议问答</Link></Button>
           <Button variant="secondary" onClick={() => show({ type: 'plan', meeting: m })}>编辑会议</Button>
           <Controls m={m} show={show} />
         </div>
