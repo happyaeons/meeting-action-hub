@@ -425,3 +425,27 @@ def test_meeting_chat_scopes_context_and_validates_citations(client, monkeypatch
     result = client.post(url, json={"question": "继续说明", "history": [{"role": "user", "text": "上一个问题"}]})
     assert result.status_code == 200
     assert result.json() == {"answer": "可核对的回答", "sources": [source]}
+
+
+def test_hosted_access_protects_api_and_blocks_cross_origin_writes():
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from backend.access import HostedAccess
+
+    app = FastAPI()
+
+    @app.api_route("/api/data", methods=["GET", "POST"])
+    def data():
+        return {"ok": True}
+
+    with TestClient(HostedAccess(app, "tester", "example", "https://hub.example")) as client:
+        denied = client.get("/api/data")
+        assert denied.status_code == 401
+        assert denied.headers["WWW-Authenticate"].startswith("Basic ")
+        auth = ("tester", "example")
+        allowed = client.get("/api/data", auth=auth)
+        assert allowed.status_code == 200
+        assert allowed.headers["Cache-Control"] == "private, no-store"
+        assert client.post("/api/data", auth=auth, headers={"Origin": "https://other.example"}).status_code == 403
+        assert client.post("/api/data", auth=auth, headers={"Origin": "https://hub.example"}).status_code == 200

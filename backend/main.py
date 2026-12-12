@@ -17,6 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import audio, speech
+from .access import HostedAccess
 from .agents import configured
 from .chat import ChatRequest, answer_meeting
 from .export import markdown
@@ -51,7 +52,16 @@ async def lifespan(app):
 
 
 app = FastAPI(title="会后行动台", lifespan=lifespan)
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver", "[::1]"])
+allowed_hosts = ["127.0.0.1", "localhost", "testserver", "[::1]"]
+allowed_hosts.extend(host.strip() for host in os.getenv("HUB_ALLOWED_HOSTS", "").split(",") if host.strip())
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
+if os.getenv("HUB_HOSTED") == "1":
+    app.add_middleware(
+        HostedAccess,
+        username=os.getenv("HUB_AUTH_USER", ""),
+        password=os.getenv("HUB_AUTH_PASSWORD", ""),
+        origin=os.getenv("HUB_PUBLIC_ORIGIN", ""),
+    )
 api = APIRouter(prefix="/api/v1")
 
 
@@ -84,6 +94,11 @@ async def bad_request(request, exc):
 @app.exception_handler(LookupError)
 async def absent(request, exc):
     return JSONResponse({"detail": "没有找到这条记录"}, status_code=404)
+
+
+@app.get("/healthz", include_in_schema=False)
+def liveness():
+    return Response("ok", media_type="text/plain")
 
 
 @api.get("/health")

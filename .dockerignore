@@ -1,0 +1,12 @@
+*
+!requirements.txt
+!backend/
+!backend/**
+!scripts/
+!scripts/**
+!data/
+!data/demo.xlsx
+!deploy/
+!deploy/start-backend.sh
+**/__pycache__/
+**/.env*
