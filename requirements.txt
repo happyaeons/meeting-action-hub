@@ -1,0 +1,12 @@
+fastapi>=0.120,<1
+uvicorn>=0.37,<1
+python-multipart>=0.0.20,<1
+openpyxl>=3.1,<4
+pydantic>=2.12,<3
+SQLAlchemy>=2.0,<3
+deepagents>=0.4,<1
+langchain-openai>=1.0,<2
+python-dotenv>=1.1,<2
+httpx>=0.28,<1
+sherpa-onnx==2.0.4
+numpy>=2.0,<3

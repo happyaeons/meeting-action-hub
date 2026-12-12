@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; object-src 'none'">
+<title>示例验收 · 会后行动台</title>
+<style>
+:root{color-scheme:light;--ink:#202139;--soft:#5c617b;--purple:#5845ce;--lav:#edebfd;--rule:#e1e3ee;--paper:#fefeff;--rail:#f6f7fb;--amber:#91530b;--mint:#196955;--font:Manrope,"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--paper);font:15px/1.68 var(--font);font-variant-numeric:tabular-nums}
+h1,h2,p,ul{margin:0}button,input,select,textarea{font:inherit;color:inherit}button,select,label.tap{cursor:pointer}
+button,select{border:1px solid #cfd1e1;border-radius:8px;background:var(--paper);padding:7px 14px;font-size:14px;font-weight:550;min-height:38px}
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px}
+button:hover,select:hover{border-color:#aaa7cc;background:var(--rail)}
+button:disabled{opacity:.48;cursor:default}button.primary{background:var(--purple);color:#fefeff;border-color:transparent}button.primary:hover{background:#4937b2}
+:focus-visible{outline:3px solid #7261de;outline-offset:2px}
+header{display:flex;align-items:center;justify-content:space-between;min-height:68px;border-bottom:1px solid var(--rule);padding:12px clamp(16px,3.5vw,56px);gap:12px}
+.brand,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.row{justify-content:space-between}
+.brand{font-size:17px;font-weight:650;line-height:1.4}.brand span{color:var(--soft);font-weight:450;font-size:14px;padding-left:15px;border-left:1px solid var(--rule)}
+.shell{display:grid;grid-template-columns:100%;min-height:calc(100dvh - 68px)}
+aside{padding:14px 20px 16px;background:var(--rail);border-bottom:1px solid var(--rule)}
+aside small,.quiet,.meta,summary,.sub{color:var(--soft);font-size:13px}
+strong{font-weight:650}progress{width:100%;height:6px;display:block;border:0;background:#dcdeea;border-radius:5px;overflow:hidden;accent-color:var(--purple);margin:8px 0 16px}progress::-webkit-progress-bar{background:#dcdeea}progress::-webkit-progress-value{background:var(--purple)}
+select{width:100%;padding-left:10px;font-size:14px}#selector{display:grid;gap:10px;grid-template-columns:1fr 1.1fr}
+#list{display:none}
+#list button{width:100%;display:grid;grid-template-columns:31px 1fr 13px;gap:7px;padding:9px 10px;min-height:40px;background:transparent;border:0;text-align:left;font-weight:450;font-size:14px;line-height:1.48}
+#list .number{color:var(--soft);font-size:12px;font-weight:600}
+#list button[aria-current=true]{background:var(--lav);color:#4233a6;font-weight:650}#list button:hover{background:#e9ebf5}
+#list .symbol{font-size:14px;text-align:center;font-weight:700}
+#list .pending{color:#999eb0}#list .flag{color:var(--amber)}#list .pass{color:var(--mint)}#list .fail{color:#b32947}
+main{width:100%;padding:22px 20px 44px;max-width:970px;margin:0 auto;min-width:0}
+.meta{font-weight:550;letter-spacing:.03em;font-size:13px}
+.meta b{color:var(--purple);margin-right:9px}
+h1{font-size:clamp(23px,2.3vw,30px);letter-spacing:-.025em;line-height:1.35;margin:10px 0 9px;font-weight:670}
+.intro{font-size:14px;color:var(--soft);max-width:60ch}
+.block{margin-top:24px}.block .row{gap:8px}h2,.label{font-weight:650;font-size:15px}
+#date{font-weight:500}.source{background:var(--rail);padding:9px 16px;margin-top:10px;border-radius:9px}
+.turn{display:grid;grid-template-columns:52px 52px 1fr;align-items:baseline;gap:6px;padding:7px 0;font-size:15px}
+.turn+.turn{border-top:1px solid #e7e8ef}
+.turn time{font-size:13px;color:var(--soft);letter-spacing:.02em}
+.turn strong{font-size:14px}.turn span{overflow-wrap:anywhere}
+#msg{font-size:13px;color:var(--mint)}
+textarea{padding:9px 12px;border:1px solid #cdd1e1;border-radius:8px;font-size:14px;line-height:1.65;width:100%;resize:vertical;background:var(--paper);margin-top:10px;display:block}
+[hidden]{display:none!important}
+.result{display:grid;gap:20px;padding:21px 0;border-bottom:1px solid var(--rule);margin-bottom:20px}
+.result p{margin-top:6px;line-height:1.75}.badge{display:inline-block;background:#e5f5f0;color:var(--mint);font-size:12px;line-height:24px;padding:0 8px;border-radius:6px;font-weight:600}.warn{background:#fcf0d9;color:var(--amber)}
+summary{cursor:pointer;color:var(--purple);margin-top:8px;font-weight:550}
+ul{font-size:13px;padding-left:18px;color:var(--soft);margin-top:6px}
+#choice{display:flex;gap:6px;flex-wrap:wrap}#choice button{font-size:14px;padding:6px 14px}
+#choice [aria-pressed=true]{background:var(--lav);color:#4333a5;border-color:#a69aec}
+#choice [data-mark="pass"][aria-pressed=true]{color:var(--mint);background:#edf9f5;border-color:#80bcaa}
+#choice [data-mark="fail"][aria-pressed=true]{color:#9d273d;background:#fdf1f3;border-color:#e2a3b1}
+#footer{margin-top:14px}.navbtn{display:flex;gap:8px}.hint{margin-top:16px;max-width:66ch}
+#empty{padding:40px 4px}#empty p{margin:12px 0 20px;color:var(--soft)}
+@media(min-width:800px){.shell{grid-template-columns:290px minmax(0,1fr)}aside{position:sticky;top:0;align-self:start;height:calc(100dvh - 68px);border:0;border-right:1px solid var(--rule);padding:24px 16px 16px;display:flex;flex-direction:column}#selector{display:block}#picker{display:none}#list{display:flex;flex-direction:column;gap:2px;overflow:auto;min-height:0;margin-top:14px;padding:4px}main{padding:30px clamp(28px,4.3vw,65px) 46px}.source{padding:9px 20px}.turn{grid-template-columns:55px 62px 1fr;gap:12px}.progress{padding:0 4px}header{position:sticky;top:0;z-index:2;background:var(--paper)}}
+@media(min-width:1000px){.result{grid-template-columns:1fr 1fr;gap:0}.result section:first-child{padding-right:24px}.result section+section{border-left:1px solid var(--rule);padding-left:24px}}
+@media(max-width:570px){header{min-height:60px}.brand{font-size:15px;gap:7px}.brand span{display:none}header button{padding:5px 10px;font-size:13px}aside{padding:12px 16px}main{padding:19px 16px 34px}.turn{grid-template-columns:51px 1fr;gap:3px}.turn span{grid-column:2}.source{padding:5px 13px}#choice{width:100%}#choice button{flex:1;padding:7px 8px}#footer .navbtn{width:100%;justify-content:space-between}.intro{font-size:13px}.block{margin-top:18px}#selector{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr)}#selector select{font-size:13px;padding:5px}.block .label{font-size:13.5px}.meta{font-size:12px}.badge{font-size:11px}}
+@media(pointer:coarse){button,select{min-height:44px}textarea{font-size:16px}}
+</style></head>
+<body>
+<header><div class="brand"><svg aria-hidden="true" width="28" height="28" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 40 40">
+ <path d="M3 13Q3 2 14 2h12q11 0 11 11v11q0 10-11 10h-8l-8.7 5-1-6C4.4 31 3 28 3 23Z" fill="#6553E8"/>
+ <path stroke="#fff" stroke-width="3.1" stroke-linecap="round" d="M10.5 16v5m6.2-10.8v16.6M23 14v9m6.2-7v5"/>
+</svg> 示例验收 <span>会后行动台</span></div>
+<button id="export"><svg viewBox="0 0 24 24" fill="none" width="16" height="16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>导出复测记录</button></header>
+<div class="shell">
+<aside><div class="progress"><div class="row"><strong>复测进度</strong><small id="progress" aria-live="polite"></small></div><progress aria-label="已标记复测结果的样例数" id="bar" value="0" max="16"></progress></div>
+<div id="selector"><select aria-label="筛选样例" id="filter"><option value="all">全部样例</option><option value="gap">初测有偏差</option><option value="pending">待复测</option><option value="pass">复测符合</option><option value="fail">复测需修正</option></select>
+<select id="picker" aria-label="选择验收场景"></select></div>
+<nav id="list" aria-label="验收场景"></nav></aside>
+<main>
+<div id="empty" hidden><h1>当前没有匹配的样例</h1><p>选择其他筛选条件，或查看全部 16 个场景。</p><button id="reset">查看全部样例</button></div>
+<article id="caseview">
+<div class="row"><div class="meta"><b id="caseID"></b><span id="feature"></span></div><span id="baseline" class="badge"></span></div>
+<h1 id="title" tabindex="-1"></h1>
+<p class="intro">把下面的自拟对话粘贴到「新建会议纪要」，按指定日期生成，再对照预期结果。复测请换一个会议标题，避免打开旧记录。</p>
+<div class="block"><div class="row"><div class="label">会议日期　<span id="date"></span></div><div class="row"><span id="msg" role="status"></span><button id="copy" class="primary">复制转写</button></div></div>
+<div id="source" class="source"></div><textarea id="manual" rows="4" hidden readonly aria-label="手动复制转写"></textarea></div>
+<div class="result"><section><h2>预期结果</h2><p id="expected"></p></section>
+<section><div class="row"><h2>初次实测</h2><span class="sub">本地规则　12 月 12 日 13:54</span></div><p id="observed"></p>
+<details id="details"><summary>查看初测的待办明细</summary><ul id="actual"></ul></details></section></div>
+<div class="row"><label for="note" class="label">本次复测</label><div id="choice" role="group" aria-label="本次复测结果">
+<button data-mark="pending">待复测</button><button data-mark="pass">符合预期</button><button data-mark="fail">需修正</button></div></div>
+<textarea id="note" rows="2" maxlength="2000" placeholder="选填。记下这次的输出、与预期的差异或版本号。"></textarea>
+<div class="row" id="footer"><span class="quiet" id="saved" role="status"></span><div class="navbtn"><button id="prev">上一条</button><button id="next">下一条</button></div></div>
+<p class="hint quiet">本页离线运行，不会调用会议程序。初测标记来自 16 个自拟场景，仅用于核对指定功能。可将复测结果导出为 Markdown。</p>
+</article></main></div>
+<script>
+"use strict";
+const data=[
+ {
+  "id": "T01",
+  "title": "改期后只保留新日期",
+  "feature": "F14 / F15",
+  "date": "2026-11-23",
+  "text": "[00:01] 陈总：小林，周三交采购清单。\n[00:06] 小林：没问题。\n[00:09] 陈总：不对，改成周四。",
+  "expected": "采购清单只生成一条。负责人小林，期限从 11 月 25 日改为 11 月 26 日。保留指派、接受和改期三处依据。",
+  "obs": "只保留周四，三处发言均已关联。",
+  "actual": [
+   "交采购清单　小林　2026-11-26　原话「周四」　00:01、00:06、00:09"
+  ],
+  "fail": false
+ },
+ {
+  "id": "T02",
+  "title": "改派后只留新负责人",
+  "feature": "F12 / F14",
+  "date": "2026-11-23",
+  "text": "[00:01] 王琳：小陈，你周三提交预算表。\n[00:05] 小陈：我周三出差。\n[00:08] 王琳：改由小孙周四提交预算表。\n[00:12] 小孙：收到。",
+  "expected": "只保留小孙在 11 月 26 日提交预算表这一项。小陈原来的安排移入变更历史，出差只用来解释改派原因。",
+  "obs": "保留了小陈的旧任务，还把出差提成了独立待办。",
+  "actual": [
+   "提交预算表　小陈　2026-11-25　原话「周三」　待确认接单　00:01",
+   "出差　小陈　2026-11-25　原话「周三」　待确认接单　00:05",
+   "提交预算表　小孙　2026-11-26　原话「周四」　00:08、00:12"
+  ],
+  "fail": true
+ },
+ {
+  "id": "T03",
+  "title": "取消已认领的任务",
+  "feature": "F10 / F14",
+  "date": "2026-11-23",
+  "text": "[00:10] 郑凯：我周五提交活动海报。\n[00:20] 张敏：活动取消了，海报不用做了。",
+  "expected": "生效待办为零。海报取消后，原承诺仍可回看，不应再出现在有效清单。",
+  "obs": "取消后仍有一条有效的海报任务。",
+  "actual": [
+   "提交活动海报　郑凯　2026-11-27　原话「周五」　00:10"
+  ],
+  "fail": true
+ },
+ {
+  "id": "T04",
+  "title": "提议没有被采纳",
+  "feature": "F08 / F10",
+  "date": "2026-11-23",
+  "text": "[00:10] 郑凯：要不让小吴明天整理合同？\n[00:20] 张敏：先别定，等评审后再说。",
+  "expected": "零条待办，无已定结论。合同整理只是一项提议，不能直接指派给小吴。",
+  "obs": "保留提议，未创建执行任务。",
+  "actual": [
+   "0 条有效待办　仅有提议"
+  ],
+  "fail": false
+ },
+ {
+  "id": "T05",
+  "title": "在下一句找到认领人",
+  "feature": "F11 / F12 / F13",
+  "date": "2026-11-23",
+  "text": "[00:03] 陈静：供应商名单谁来整理？\n[00:15] 刘明：我来，周五前给你。",
+  "expected": "合并问题和答复。由刘明整理供应商名单，期限为 11 月 27 日前，两句原文都可查。",
+  "obs": "责任人、日期与两条依据符合预期。",
+  "actual": [
+   "整理供应商名单　刘明　2026-11-27　原话「周五前」　00:03、00:15"
+  ],
+  "fail": false
+ },
+ {
+  "id": "T06",
+  "title": "同一句分配两个人",
+  "feature": "F11 / F12",
+  "date": "2026-11-23",
+  "text": "[00:04] 唐佳：我周二提交报价单，周鹏周四联系客户。",
+  "expected": "唐佳在 11 月 24 日交报价单，周鹏在 11 月 26 日联系客户。两条共用 00:04，周鹏没有亲口接单。",
+  "obs": "拆成两条，周鹏保留待确认接单。",
+  "actual": [
+   "提交报价单　唐佳　2026-11-24　原话「周二」　00:04",
+   "联系客户　周鹏　2026-11-26　原话「周四」　待确认接单　00:04"
+  ],
+  "fail": false
+ },
+ {
+  "id": "T07",
+  "title": "同一人做两件事",
+  "feature": "F11 / F15",
+  "date": "2026-11-23",
+  "text": "[00:04] 唐佳：我周二提交报价单，周四联系客户。",
+  "expected": "拆为两条待办。唐佳在 11 月 24 日交报价单，11 月 26 日联系客户。两条都引用 00:04。",
+  "obs": "程序合为一条，只给了周四，报价单的期限丢失。",
+  "actual": [
+   "提交报价单，联系客户　唐佳　2026-11-26　原话「周四」　00:04"
+  ],
+  "fail": true
+ },
+ {
+  "id": "T08",
+  "title": "会议日期缺失",
+  "feature": "F04 / F15",
+  "date": "",
+  "text": "[00:06] 王芳：我明天提交设计稿。",
+  "expected": "王芳提交设计稿，保留「明天」，具体日期留空并提示核实。禁止按测试当天换算。",
+  "obs": "保留相对时间并提示期限模糊，未擅自生成日期。",
+  "actual": [
+   "提交设计稿　王芳　日期未定　原话「明天」　期限模糊　00:06"
+  ],
+  "fail": false
+ },
+ {
+  "id": "T09",
+  "title": "只有已完成的工作",
+  "feature": "F10",
+  "date": "2026-11-23",
+  "text": "[00:05] 王芳：今天只是同步进度。\n[00:11] 徐川：上周已经完成了回归。",
+  "expected": "有效待办为零。已经完成的回归可以写进进展，不能再生成待办。",
+  "obs": "没有新增待办。",
+  "actual": [
+   "0 条有效待办"
+  ],
+  "fail": false
+ },
+ {
+  "id": "T10",
+  "title": "缺少来源时间",
+  "feature": "F17 / F18",
+  "date": "2026-11-23",
+  "text": "林芳：我周五提交清单。",
+  "expected": "保留林芳交清单的任务和原行，明确提示来源缺时间。不得作为证据齐全的任务通过核验。",
+  "obs": "待办有原行编号，风险列表没有提示缺少来源时间。",
+  "actual": [
+   "提交清单　林芳　2026-11-27　原话「周五」　U001 无时间戳"
+  ],
+  "fail": true
+ },
+ {
+  "id": "T11",
+  "title": "本人主动更正日期",
+  "feature": "F14 / F15",
+  "date": "2026-11-23",
+  "text": "[00:22] 许文：我周三提交投标书。\n[00:25] 许文：不对，改成周五。",
+  "expected": "只出现一个提交投标书的任务。负责人为许文，日期为 11 月 27 日，能看到周三和周五两句依据。",
+  "obs": "日期已更新，旧说法仅作依据。",
+  "actual": [
+   "提交投标书　许文　2026-11-27　原话「周五」　00:22、00:25"
+  ],
+  "fail": false
+ },
+ {
+  "id": "T12",
+  "title": "先改期再取消",
+  "feature": "F10 / F14",
+  "date": "2026-11-23",
+  "text": "[00:22] 许文：我周三提交投标书。\n[00:25] 许文：不对，改成周五。\n[00:40] 许文：投标取消了，这份投标书不用交了。",
+  "expected": "有效待办为零。取消针对同一份投标书，最终效力高于之前那次改期。",
+  "obs": "程序处理了改期，却保留了后来被取消的待办。",
+  "actual": [
+   "提交投标书　许文　2026-11-27　原话「周五」　00:22、00:25"
+  ],
+  "fail": true
+ },
+ {
+  "id": "T13",
+  "title": "「下周」不指定某天",
+  "feature": "F15 / F16",
+  "date": "2026-11-23",
+  "text": "[00:25] 李欣：设计稿我来做，下周给你。",
+  "expected": "保留李欣做设计稿这项工作。只显示「下周」和期限待核实，不生成某一具体日。",
+  "obs": "日期留空并保留「下周」。本项只核对时间，标题仍可精简。",
+  "actual": [
+   "设计稿我来做，给你　李欣　日期未定　原话「下周」　期限模糊　00:25"
+  ],
+  "fail": false
+ },
+ {
+  "id": "T14",
+  "title": "时间戳秒数越界",
+  "feature": "F02 / F18",
+  "date": "2026-11-23",
+  "text": "[00:78] 林芳：我周五提交清单。",
+  "expected": "指出第 1 行的 00:78 无效。允许修正或标为证据待核对，不能作为正常时间通过。",
+  "obs": "系统保留了时间字符串，任务未提示证据异常。",
+  "actual": [
+   "提交清单　林芳　2026-11-27　原话「周五」　00:78"
+  ],
+  "fail": true
+ },
+ {
+  "id": "T15",
+  "title": "只撤销日期，保留任务",
+  "feature": "F14 / F16",
+  "date": "2026-11-23",
+  "text": "[00:05] 许明：我周五交合同。\n[00:10] 许明：周五来不及，具体时间待定。",
+  "expected": "只保留许明交合同这一项，撤销 11 月 27 日期限并提示重新确认。旧日期仅保留在历史里。",
+  "obs": "程序识别出时间待定的讨论，但执行任务仍使用旧期限。",
+  "actual": [
+   "交合同　许明　2026-11-27　原话「周五」　00:05"
+  ],
+  "fail": true
+ },
+ {
+  "id": "T16",
+  "title": "建议没有改变承诺",
+  "feature": "F09 / F14",
+  "date": "2026-11-23",
+  "text": "[00:00] 许方：我明天提交最终版。\n[00:11] 孙悦：要不改成下周再交？\n[00:14] 许方：还是明天提交最终版。",
+  "expected": "保持许方于 11 月 24 日提交最终版的一条待办。中间的延期提议不应替换原承诺，也不应生成副本。",
+  "obs": "保留了一个次日提交的任务。",
+  "actual": [
+   "提交最终版　许方　2026-11-24　原话「明天」　00:00、00:11、00:14"
+  ],
+  "fail": false
+ }
+];
+
+const $=id=>document.getElementById(id);
+const states={pending:'待复测',pass:'符合预期',fail:'需修正'}, key='d3-manual-test-20261212-r1';
+let records={},canSave=true,selected='T02',timer;
+try{
+ const input=JSON.parse(localStorage.getItem(key)||'{}');
+ for(const c of data){const v=input[c.id];if(v && Object.hasOwn(states,v.status) && typeof v.note==='string')records[c.id]=v}
+}catch{canSave=false}
+function state(c){return records[c.id]?.status||'pending'}
+function current(){return data.find(c=>c.id===selected)}
+function matches(c,scope=$('filter').value){return scope==='all'||(scope==='gap'?c.fail:state(c)===scope)}
+function filtered(){return data.filter(c=>matches(c))}
+function make(tag,str,cls){let el=document.createElement(tag);el.textContent=str;if(cls)el.className=cls;return el}
+function displayDate(c){return c.date?c.date+'（周一）':'请留空'}
+function save(extra=''){
+ try{localStorage.setItem(key,JSON.stringify(records));canSave=true}catch{canSave=false}
+ $('saved').textContent=extra+(canSave?'已保存在此浏览器':'仅本次页面有效，请及时导出');
+}
+const options=[...$('filter').options].map(o=>[o,o.textContent]);
+function nav(){
+ const list=filtered(),pos=list.findIndex(c=>c.id===selected);
+ const checked=data.filter(c=>state(c)!=='pending').length;
+ $('progress').textContent=checked+' / '+data.length+' 已标记';$('bar').value=checked;
+ options.forEach(([opt,name])=>{opt.textContent=name+'（'+data.filter(c=>matches(c,opt.value)).length+'）'});
+ const lastScroll=$('list').scrollTop;
+ $('list').replaceChildren();$('picker').replaceChildren();
+ for(const c of list){
+   const active=c.id===selected,s=state(c),flag=c.fail&&s==='pending';
+   const b=make('button','');b.setAttribute('aria-current',String(active));b.dataset.id=c.id;
+   b.append(make('span',c.id,'number'),make('span',c.title),make('span',s==='pass'?'✓':s==='fail'?'×':flag?'!':'○','symbol '+(flag?'flag':s)));
+   const label=c.id+' '+c.title+'，初测'+(c.fail?'有偏差':'符合')+'，'+states[s];
+   b.title=label;b.setAttribute('aria-label',label);
+   b.onclick=()=>gotoCase(c.id,true);
+   $('list').append(b);$('picker').add(new Option(c.id+' '+c.title,c.id,false,active));
+ }
+ $('list').scrollTop=lastScroll;
+ $('picker').disabled=!list.length;
+ if(!list.length)$('picker').add(new Option('无匹配项',''));
+ $('prev').disabled=pos<=0;$('next').disabled=pos>=list.length-1;
+ const b=$('list').querySelector('[aria-current=true]');if(b && b.offsetHeight){
+  const y=b.getBoundingClientRect(),n=$('list').getBoundingClientRect();
+  if(y.bottom>n.bottom)$('list').scrollTop+=y.bottom-n.bottom+3;
+  else if(y.top<n.top)$('list').scrollTop-=n.top-y.top+3;
+ }
+}
+function press(){
+ const c=current();
+ for(const btn of $('choice').querySelectorAll('button'))btn.setAttribute('aria-pressed',String(c && state(c)===btn.dataset.mark));
+}
+function gotoCase(id,focus=false){
+ selected=id;nav();const c=current();
+ $('empty').hidden=!!c;$('caseview').hidden=!c;
+ if(!c)return;
+ $('caseID').textContent=c.id;$('feature').textContent='关联功能　'+c.feature;
+ $('title').textContent=c.title;$('baseline').textContent=c.fail?'初测有偏差':'初测符合预期';
+ $('baseline').className='badge'+(c.fail?' warn':'');
+ $('date').textContent=displayDate(c);
+ $('source').replaceChildren();
+ for(const line of c.text.split('\n')){
+  const parts=line.match(/^(?:\[(.*?)\]\s*)?([^：]+)：(.*)$/);
+  const row=make('div','','turn');
+  row.append(make('time',parts[1]||'缺时间'),make('strong',parts[2]),make('span',parts[3]));$('source').append(row);
+ }
+ $('expected').textContent=c.expected;$('observed').textContent=c.obs;
+ $('actual').replaceChildren(...c.actual.map(s=>make('li',s)));
+ $('details').open=false;$('note').value=records[c.id]?.note||'';press();
+ clearTimeout(timer);$('msg').textContent='';$('manual').hidden=true;$('manual').value=c.text;
+ $('saved').textContent=canSave?'复测记录仅保存在此浏览器':'仅本次页面有效，请及时导出';
+ if(focus){$('title').focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'})}
+}
+$('filter').onchange=()=>{const arr=filtered();gotoCase(arr.some(c=>c.id===selected)?selected:arr[0]?.id)};
+$('reset').onclick=()=>{$('filter').value='all';gotoCase(data[0].id,true)};
+$('picker').onchange=e=>gotoCase(e.target.value,true);
+function step(dx){const a=filtered(),pos=a.findIndex(c=>c.id===selected);if(a[pos+dx])gotoCase(a[pos+dx].id,true)}
+$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
+$('note').oninput=()=>{const c=current();records[c.id]={status:state(c),note:$('note').value};save()};
+$('choice').onclick=e=>{
+ const marker=e.target.closest('[data-mark]');if(!marker)return;
+ const c=current();records[c.id]={status:marker.dataset.mark,note:$('note').value};
+ const reset=!matches(c);if(reset)$('filter').value='all';
+ press();nav();save(reset?'已切回全部样例，':'');
+};
+$('copy').onclick=async()=>{
+ const c=current();let copied=false;clearTimeout(timer);
+ try{await navigator.clipboard.writeText(c.text);copied=true}catch{}
+ if(selected!==c.id)return;
+ if(!copied){$('manual').hidden=false;$('manual').focus();$('manual').select();try{copied=document.execCommand('copy')}catch{}}
+ $('msg').textContent=copied?'已复制':'已选中，请手动复制';
+ if(copied){$('manual').hidden=true;$('copy').focus();timer=setTimeout(()=>$('msg').textContent='',2400)}
+};
+$('export').onclick=()=>{
+ const lines=['# 示例复测记录','',new Date().toLocaleString('zh-CN'),'','本次复测由使用者手动标记。初测基于 2026 年 12 月 12 日 13:54 的本地规则与自拟对话。',''];
+ for(const s of Object.keys(states))lines.push('- '+states[s]+' '+data.filter(c=>state(c)===s).length+' 条');
+ for(const c of data){
+  lines.push('','## '+c.id+' '+c.title+'（'+states[state(c)]+'）','','会议日期　'+displayDate(c)+'　'+c.feature,'',...c.text.split('\n').map(s=>'> '+s+'  '),'','预期　'+c.expected,'','初测　'+c.obs,'','复测备注','',...(records[c.id]?.note||'无').split('\n').map(s=>'    '+s));
+ }
+ const a=document.createElement('a');a.download='示例复测记录.md';
+ a.href=URL.createObjectURL(new Blob([lines.join('\n')+'\n'],{type:'text/markdown;charset=utf-8'}));
+ document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1200);
+};
+gotoCase(selected);
+</script></body></html>
