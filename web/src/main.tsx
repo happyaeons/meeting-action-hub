@@ -144,7 +144,7 @@ function Shell() {
       {mobile && <button aria-label="收起导航" className="mobile-overlay" onClick={() => drawer(false)} />}
       <aside className="sidebar">
         <Link className="brand" to="/">
-          <img src="/mark.svg" alt="" />
+          <img src="/mark.svg?v=0a1530" alt="" />
           <div>
             <b>会后行动台</b>
             <span>Meeting Action Hub</span>
