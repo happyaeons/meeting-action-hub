@@ -2,7 +2,7 @@
 
 import re
 
-from .dates import expressions, normalize
+from .dates import corrected_from, expressions, normalize
 from .schema import Extraction
 
 ASSENT = re.compile(
@@ -182,6 +182,9 @@ def validated(extraction, rows, base, *, model=False):
                 item["raw"] = ""
             if model and item["raw"] and not any(item["raw"] in x for x in expressions(joined)):
                 item["raw"] = ""
+            ordered = "。".join(r["text"] for r in sorted(refs, key=lambda r: r["sequence"]))
+            if before := corrected_from(ordered, item["raw"]):
+                item["corrected_from"] = before
             item["due"] = normalize(item["raw"], base, joined)
             item["due_manual"] = False
             item["time_kind"] = (

@@ -1,0 +1,32 @@
+.tab-row .main-cell .follow-pending {
+  color: var(--peach-ink);
+  background: var(--peach);
+  border-radius: 5px;
+  padding: 2px 6px;
+  display: inline-block;
+  margin: 4px 0;
+}
+.item-chain :is(select, .field) {
+  max-width: 100%;
+  width: 100%;
+  min-width: 0;
+}
+.item-chain ol {
+  margin: 8px 0 12px 4px;
+  padding: 0 0 0 14px;
+  border-left: 2px solid var(--line);
+}
+.item-chain li {
+  padding: 5px 0;
+  overflow-wrap: anywhere;
+}
+.item-chain li a {
+  color: var(--link);
+}
+.item-chain small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.item-chain p {
+  margin: 8px 0;
+}

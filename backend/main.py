@@ -21,6 +21,7 @@ from .access import HostedAccess
 from .agents import configured
 from .chat import ChatRequest, answer_meeting
 from .export import actions_csv, markdown
+from .providers import check_connection, describe_profiles, diagnostic
 from .schema import (
     EditAction,
     EditDecision,
@@ -111,10 +112,19 @@ def health():
         sample_audio=not TEXT_ONLY and DEMO_AUDIO.is_file(),
         deepagents=bool(models),
         models=models,
+        profiles=describe_profiles(),
         text_only=TEXT_ONLY,
         status="ok",
         rules=RULES,
     )
+
+
+@api.post("/models/check")
+def probe_model(body: dict):
+    selected = body.get("model_id")
+    if not isinstance(selected, str) or not selected:
+        raise HTTPException(422, "请选择已配置的模型")
+    return check_connection(selected)
 
 
 @api.post("/preview")
@@ -260,7 +270,7 @@ def meeting_chat(mid: str, chat: ChatRequest):
         return answer_meeting(meeting, chat, selected)
     except Exception as exc:
         logger.warning("Meeting chat failed: %s", type(exc).__name__)
-        raise HTTPException(502, "会议问答失败，请检查模型配置或稍后重试") from exc
+        raise HTTPException(502, diagnostic(exc, "会议问答失败，请检查模型配置或稍后重试")) from None
 
 
 @api.patch("/meetings/{mid}")

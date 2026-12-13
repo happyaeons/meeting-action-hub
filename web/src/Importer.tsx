@@ -19,6 +19,7 @@ import {
   CalendarPlus,
 } from 'lucide-react'
 import { toast } from 'sonner'
+import { modelLabel, WorkerProgress, confirmAnalysis } from './ModelSettings'
 import { Button } from './components/ui/button'
 import { AudioPlayer, TurnList } from './Player'
 import { formats } from './Pages'
@@ -143,7 +144,7 @@ export function Importer({
   const [engine, setEngine] = useState(revision && preset ? 'deepagents' : 'local')
   const [modelId, setModel] = useState<string>(() => {
     if (revision && preset) return preset
-    const previous = revision?.model_usage?.requested_model
+    const previous = revision?.model_usage?.model_option || revision?.model_usage?.requested_model
     return previous && models.includes(previous) ? previous : (models[0] ?? '')
   })
   const modelReady = engine === 'local' || models.includes(modelId)
@@ -509,6 +510,7 @@ export function Importer({
       setError('存在空白发言，请先补充文字')
       return
     }
+    if (engine === 'deepagents' && !confirmAnalysis(health, modelId, 1)) return
     const finalRows = withNames().map((r) => ({ ...r, text: r.text.replace(/[\r\n]+/g, ' ') }))
     const controller = new AbortController()
     pending.current = controller
@@ -555,6 +557,7 @@ export function Importer({
     (i === index && !target ? title : data[i].title).trim() || `第 ${i + 1} 场会议`
 
   async function generateBatch() {
+    if (engine === 'deepagents' && !confirmAnalysis(health, modelId, batchSize)) return
     const controller = new AbortController()
     pending.current = controller
     setError('')
@@ -832,7 +835,7 @@ export function Importer({
                       <small>
                         {engine === 'local'
                           ? '本机处理，重复会议沿用已有纪要。'
-                          : `所选会议的标题、日期和发言将发送给 ${modelId}，每场单独计量。`}
+                          : `所选会议的标题、日期和发言将发送给 ${modelLabel(health, modelId)}，每场单独计量。`}
                       </small>
                       <Button
                         type="button"
@@ -885,6 +888,7 @@ export function Importer({
                   {progress[busy.stage]}
                   {busy.percent != null && <b>{busy.percent}%</b>}
                 </div>
+                {busy.stage === 'agents' && <WorkerProgress stage={busy} />}
                 {busy.percent != null && <progress value={busy.percent} max={100} />}
                 {receiving && (
                   <>
@@ -1086,7 +1090,9 @@ export function Importer({
                     </option>
                   )}
                   {models.map((model) => (
-                    <option key={model}>{model}</option>
+                    <option key={model} value={model}>
+                      {modelLabel(health, model)}
+                    </option>
                   ))}
                 </select>
               </label>

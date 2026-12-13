@@ -1,33 +1,13 @@
 """Only allowlisted response metadata crosses the API boundary."""
 
-import os
-import re
 from threading import Lock
+from time import monotonic
 
-OPENAI_MODELS = ("gpt-5.4-mini", "gpt-5.4", "gpt-5.4-nano")
-
-
-def safe_id(value):
-    """Never store arbitrary header values, URLs, or a credential echoed by a provider."""
-    if not isinstance(value, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_./:-]{0,127}", value):
-        return None
-    key = os.getenv("OPENAI_API_KEY")
-    sensitive = re.search(r"(?i)(?:^|[./_:-])(sk-|bearer|gh[pousr]_)", value)
-    if (key and key in value) or "://" in value or sensitive:
-        return None
-    return value
+from .providers import profiles, safe_id
 
 
 def model_options():
-    default = safe_id(os.getenv("LLM_MODEL"))
-    if not default or not os.getenv("OPENAI_API_KEY"):
-        return []
-    base = os.getenv("OPENAI_BASE_URL", "").rstrip("/")
-    extra = os.getenv("LLM_MODELS", "").strip()
-    choices = OPENAI_MODELS if base in ("", "https://api.openai.com/v1") else ()
-    if extra:
-        choices = tuple(s.strip() for s in extra.split(","))
-    return list(dict.fromkeys([default, *(v for v in choices if safe_id(v))]))
+    return list(profiles())
 
 
 def resolve_model(model_id):
@@ -47,6 +27,10 @@ class CallRecorder:
     def __init__(self):
         self.calls = []
         self._lock = Lock()
+
+    @staticmethod
+    def start(request):
+        request.extensions["hub_started_at"] = monotonic()
 
     def record(self, response):
         # ChatOpenAI runs synchronously without streaming. read() buffers the response
@@ -78,5 +62,11 @@ class CallRecorder:
             "total_tokens": total,
             "status": response.status_code,
         }
+        try:
+            started = response.request.extensions.get("hub_started_at")
+        except RuntimeError, AttributeError:
+            started = None
+        if started is not None:
+            call["elapsed_ms"] = round((monotonic() - started) * 1000)
         with self._lock:
             self.calls.append(call)

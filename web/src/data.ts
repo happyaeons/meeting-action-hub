@@ -28,6 +28,7 @@ export type Fact = {
   title: string
   version: number
   reviewed: boolean
+  related_id?: string
   exclusion_reason?: string
   note: string
   evidence: string[]
@@ -39,11 +40,12 @@ export type Task = Fact & {
   candidate: string
   commitment: string
   risks: string[]
+  corrected_from?: string
   due_manual?: boolean
   time_kind?: string
   status: keyof typeof status
 }
-export type Decision = Fact & { status: keyof typeof states }
+export type Decision = Fact & { status: keyof typeof states; action_id?: string }
 export type ImportData = {
   title: string
   date: string
@@ -56,6 +58,7 @@ export type ImportData = {
   end_time?: string
 }
 export type ModelCall = {
+  elapsed_ms?: number
   model: string | null
   request_id: string | null
   input_tokens: number | null
@@ -74,7 +77,12 @@ export type Meeting = Omit<ImportData, 'text'> & {
   end_time: string
   audio: string
   engine: string
-  model_usage?: { requested_model: string; calls: ModelCall[] } | null
+  model_usage?: {
+    requested_model: string
+    provider?: string
+    model_option?: string
+    calls: ModelCall[]
+  } | null
   summary: string
   topics: { title: string; summary: string; evidence: string[] }[]
   actions: Task[]
@@ -92,10 +100,25 @@ export type Trashed = Pick<
   Meeting,
   'id' | 'title' | 'date' | 'start_time' | 'end_time' | 'version' | 'kind'
 > & { deleted_at: string }
-export type Health = { audio: boolean; text_only?: boolean; sample_audio?: boolean; deepagents: boolean; models?: string[]; rules?: string }
+export type Health = {
+  audio: boolean
+  text_only?: boolean
+  sample_audio?: boolean
+  deepagents: boolean
+  models?: string[]
+  profiles?: Record<string, { provider: string; model: string; local: boolean }>
+  rules?: string
+}
 export const restartNotice =
   '当前服务版本较旧。请重新运行「用GPT启动.command」，在新页面选择模型并记录用量。'
-export type Stage = { stage: string; percent?: number; row?: Turn; message?: string; result?: unknown }
+export type Stage = {
+  stage: string
+  workers?: Record<string, 'running' | 'done' | 'error'>
+  percent?: number
+  row?: Turn
+  message?: string
+  result?: unknown
+}
 export type Modal =
   | {
       type: 'plan'

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { modelLabel } from './ModelSettings'
 import { Button } from './components/ui/button'
 import { message, post, request, useHealth, type Meeting, type Show } from './data'
 import { Requests } from './ModelUsage'
@@ -111,7 +112,14 @@ function Conversation({
           <article key={i} className="chat-exchange">
             <strong>{turn.question}</strong>
             <p>{turn.answer}</p>
-            {turn.model_usage && <Requests calls={turn.model_usage.calls} />}
+            {turn.model_usage && (
+              <>
+                <small className="muted">
+                  {turn.model_usage.provider} · 请求模型 {turn.model_usage.requested_model}
+                </small>
+                <Requests calls={turn.model_usage.calls} />
+              </>
+            )}
             {turn.sources.length > 0 && (
               <Button
                 variant="secondary"
@@ -135,7 +143,9 @@ function Conversation({
               disabled={busy}
             >
               {models.map((model) => (
-                <option key={model}>{model}</option>
+                <option key={model} value={model}>
+                  {modelLabel(health, model)}
+                </option>
               ))}
             </select>
           </label>

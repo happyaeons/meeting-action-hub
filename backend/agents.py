@@ -4,6 +4,7 @@ import json
 import os
 from contextlib import contextmanager
 
+from .providers import contains_key, diagnostic, profile_for
 from .schema import Extraction
 from .usage import CallRecorder, model_options, resolve_model
 
@@ -52,16 +53,21 @@ def model_client(selected, recorder, *, timeout=50, retries=1):
     from langchain_openai import ChatOpenAI
     from openai import DefaultHttpxClient
 
+    profile = profile_for(selected)
     # Use a private client so overlapping meetings never share response hooks.
     with DefaultHttpxClient(
-        event_hooks={"response": [recorder.record]},
-        proxy=os.getenv("OPENAI_PROXY") or None,
+        event_hooks={"response": [recorder.record], "request": [recorder.start]},
+        proxy=None if profile.local else os.getenv("OPENAI_PROXY") or None,
+        follow_redirects=False,
+        trust_env=not profile.local,
         timeout=timeout,
     ) as client:
         yield ChatOpenAI(
-            model=selected,
-            api_key=os.environ["OPENAI_API_KEY"],
-            base_url=os.getenv("OPENAI_BASE_URL") or None,
+            model=profile.model,
+            api_key=profile.key,
+            base_url=profile.url,
+            use_responses_api=False,
+            extra_body={"thinking": {"type": "disabled"}} if profile.provider == "DeepSeek" else None,
             timeout=timeout,
             max_retries=retries,
             http_client=client,
@@ -70,6 +76,51 @@ def model_client(selected, recorder, *, timeout=50, retries=1):
             disable_streaming=True,
             streaming=False,
         )
+
+
+def worker_progress(emit):
+    """Observe real task tool invocations. Never include descriptions or results in events."""
+    from threading import Lock
+
+    from langchain_core.callbacks import BaseCallbackHandler
+
+    class WorkerEvents(BaseCallbackHandler):
+        def __init__(self):
+            self.lock = Lock()
+            self.running = {}
+            self.states = {}
+
+        def update(self, run_id, state, name=None):
+            with self.lock:
+                if name is not None:
+                    self.running[run_id] = name
+                else:
+                    name = self.running.pop(run_id, None)
+                if name not in ROLES:
+                    return
+                self.states[name] = "running" if name in self.running.values() else state
+                emit({"stage": "agents", "workers": dict(self.states)})
+
+        def on_tool_start(self, serialized, input_str, *, run_id, inputs=None, **kwargs):
+            if (serialized or {}).get("name") != "task":
+                return
+            params = inputs
+            if not isinstance(params, dict):
+                try:
+                    params = json.loads(input_str)
+                except TypeError, ValueError:
+                    return
+            name = params.get("subagent_type") if isinstance(params, dict) else None
+            if isinstance(name, str) and name in ROLES:
+                self.update(run_id, "running", name)
+
+        def on_tool_end(self, output, *, run_id, **kwargs):
+            self.update(run_id, "error" if getattr(output, "status", "") == "error" else "done")
+
+        def on_tool_error(self, error, *, run_id, **kwargs):
+            self.update(run_id, "error")
+
+    return WorkerEvents()
 
 
 def analyze_model(source, rows, stage):
@@ -81,20 +132,20 @@ def analyze_model(source, rows, stage):
     )
     stage("agents")
     selected = resolve_model(source.model_id)
-    api_key = os.environ["OPENAI_API_KEY"]
+    progress = worker_progress(stage)
     recorder = CallRecorder()
     try:
         with model_client(selected, recorder) as model:
             agent = build_agent(model, payload)
             result = agent.invoke(
                 {"messages": [{"role": "user", "content": "分析以下会议数据。\n" + payload}]},
-                config={"recursion_limit": 32},
+                config={"recursion_limit": 32, "callbacks": [progress]},
             )
             extraction = Extraction.model_validate(result["structured_response"])
-            if api_key in extraction.model_dump_json():
+            if contains_key(extraction.model_dump_json()):
                 raise ValueError("服务响应包含敏感信息")
-    except Exception:
+    except Exception as exc:
         # Provider exceptions can contain raw headers, URLs or a partial API key.
-        raise ValueError("模型分析失败，请核对模型权限、服务连接和结构化输出支持") from None
+        raise ValueError(diagnostic(exc, "模型分析失败，请核对模型权限、服务连接和结构化输出支持")) from None
     extraction._calls = recorder.calls
     return extraction

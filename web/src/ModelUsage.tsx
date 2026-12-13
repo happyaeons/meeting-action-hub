@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronDown, Copy, Cpu, ArrowRight } from 'lucide-react'
 import { toast } from 'sonner'
+import { modelLabel } from './ModelSettings'
 import { Button } from './components/ui/button'
 import { type Meeting, type ModelCall, useHealth, restartNotice } from './data'
 import './usage.css'
@@ -56,7 +57,12 @@ export function Requests({ calls }: { calls: ModelCall[] }) {
             <span>
               输入 {number(call.input_tokens)} · 输出 {number(call.output_tokens)}
             </span>
-            <b>Token {number(call.total_tokens)}</b>
+            <b>
+              Token {number(call.total_tokens)}
+              {call.elapsed_ms != null && (
+                <small className="request-time"> · {number(call.elapsed_ms)} ms</small>
+              )}
+            </b>
           </div>
         ))}
       </div>
@@ -74,7 +80,7 @@ export function ModelUsage({ meeting, review }: { meeting: Meeting; review: stri
   const partial = calls.some(
     (c) => c.input_tokens == null || c.output_tokens == null || c.total_tokens == null,
   )
-  const [choice, setChoice] = useState(requested || '')
+  const [choice, setChoice] = useState(usage?.model_option || requested || '')
   const selected = models.includes(choice) ? choice : models[0]
   const local = meeting.engine !== 'deepagents'
   if (local && !health?.deepagents) return null
@@ -93,7 +99,9 @@ export function ModelUsage({ meeting, review }: { meeting: Meeting; review: stri
                 <h2>
                   实际模型 <strong>{actual.join('、') || '未返回'}</strong>
                 </h2>
-                <small>请求模型 {requested || '未记录'}</small>
+                <small>
+                  {usage.provider && usage.provider + ' · '}请求模型 {requested || '未记录'}
+                </small>
               </>
             )}
           </div>
@@ -114,7 +122,9 @@ export function ModelUsage({ meeting, review }: { meeting: Meeting; review: stri
               换模型
               <select value={selected} onChange={(e) => setChoice(e.target.value)}>
                 {models.map((model) => (
-                  <option key={model}>{model}</option>
+                  <option key={model} value={model}>
+                    {modelLabel(health, model)}
+                  </option>
                 ))}
               </select>
             </label>

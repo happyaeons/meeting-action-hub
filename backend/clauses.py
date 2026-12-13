@@ -31,7 +31,17 @@ def split_work(row):
 def clauses(rows):
     for r in rows:
         t = r["text"]
-        pieces = [x.strip() for x in SPLIT.split(t) if x.strip()]
+        # A phrase such as “改到周五交” is a correction, not a new actor named “改到”.
+        points = [
+            0,
+            *(
+                m.start()
+                for m in SPLIT.finditer(t)
+                if not re.match(r"(?:改到|改为|改成|推迟到|提前到|更正为)" + EXPR.pattern, t[m.start() :])
+            ),
+            len(t),
+        ]
+        pieces = [t[a:b].strip() for a, b in zip(points, points[1:]) if t[a:b].strip()]
         if len(pieces) < 2:
             yield r
             continue

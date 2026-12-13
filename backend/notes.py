@@ -239,6 +239,16 @@ def extract_decisions(rows):
                     title = clean(anchor["text"]).split("，")[-1]
             push(title, "under_discussion", row, refs, clean(s) if title != clean(s) else "")
         elif YES.search(s) or re.match(r"^(?:已|我们|大家)?决定(?!吗|了没)", s):
+            # An individual correcting their own promise is not a second meeting decision.
+            if (
+                "改到" in s
+                and not YES.search(s.replace("改到", ""))
+                and (
+                    re.search("不对|口误|说错|更正", s)
+                    or (re.match(r"^改到", s) and prev["speaker"] == row["speaker"] and "我" in p)
+                )
+            ):
+                continue
             title = clean(re.sub(r"[，。]这个定了。?$", "", s))
             refs = []
             if "先别做" in s and "物料" in p and "定价" in s:

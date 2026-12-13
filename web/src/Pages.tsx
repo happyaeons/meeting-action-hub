@@ -1,3 +1,4 @@
+import { changedDeadline, followup, needsAction } from './ItemLinks'
 import { FollowUp } from './FollowUp'
 import { ModelUsage } from './ModelUsage'
 import { useRef, useState, type ReactNode } from 'react'
@@ -166,7 +167,7 @@ function MeetingCard({ m, full = false, show }: { m: Meeting; full?: boolean; sh
 }
 
 export function Home({ ms, show, start }: Props & { start: (file: File) => void }) {
-  const textOnly=!!useHealth().data?.text_only
+  const textOnly = !!useHealth().data?.text_only
   const [drag, setDrag] = useState(false)
   const ref = useRef<HTMLInputElement>(null)
   const tasks = allTasks(ms),
@@ -210,13 +211,21 @@ export function Home({ ms, show, start }: Props & { start: (file: File) => void 
         }}
       >
         <div className="hero-copy">
-          <h1>{drag ? '松开文件，开始导入' : textOnly ? '将会议转写整理成行动清单' : '将会议录音转为行动清单'}</h1>
-          <p>{textOnly ? '上传转写或粘贴文字，自动总结会议并提取待办。' : '拖入音频文件，自动转写发言、总结会议并提取待办。'}</p>
+          <h1>
+            {drag ? '松开文件，开始导入' : textOnly ? '将会议转写整理成行动清单' : '将会议录音转为行动清单'}
+          </h1>
+          <p>
+            {textOnly
+              ? '上传转写或粘贴文字，自动总结会议并提取待办。'
+              : '拖入音频文件，自动转写发言、总结会议并提取待办。'}
+          </p>
           <div className="flex gap-3 flex-wrap">
-            {!textOnly && <Button onClick={() => ref.current?.click()}>
-              <Upload />
-              导入音频
-            </Button>}
+            {!textOnly && (
+              <Button onClick={() => ref.current?.click()}>
+                <Upload />
+                导入音频
+              </Button>
+            )}
             <Button asChild variant="secondary">
               <Link to="/meetings/new?input=text">
                 <FileText />
@@ -410,7 +419,8 @@ function TaskRow({ m, t, show }: { m: Meeting; t: Task; show: Show }) {
     <div className="task-row tab-row">
       <button className="main-cell" onClick={edit}>
         <h3>{t.title}</h3>
-        {t.note && <p>{t.note}</p>}
+        {t.corrected_from ? <p>{changedDeadline(t)}</p> : t.note && <p>{t.note}</p>}
+        {t.related_id && <small>查看跨会议跟进</small>}
         {t.reviewed && (
           <small className="approved">
             <CheckCheck /> 人工已核对
@@ -471,6 +481,10 @@ function DecisionRow({
       <button className="main-cell" onClick={edit}>
         <h3>{d.title}</h3>
         <p>{d.note || (r.speaker || '未署名') + '「' + r.text + '」'}</p>
+        {d.status === 'decided' && (
+          <small className={needsAction(m, d) ? 'follow-pending' : 'muted'}>{followup(m, d)}</small>
+        )}
+        {d.related_id && <small>查看跨会议跟进</small>}
         {d.reviewed && (
           <small className="approved">
             <CheckCheck /> 人工已核对
@@ -509,6 +523,7 @@ export function Detail({ ms, show }: Props) {
     )
   if (m.planned) return <PlannedDetail ms={ms} m={m} show={show} />
   const pending = m.actions.filter((a) => a.status === 'review')
+  const unresolved = m.decisions.filter((d) => needsAction(m, d))
   const people = names(m)
   const numbered = people.some((x) => /^说话人\s*\d+$/.test(x))
   const matches = query.trim()
@@ -522,7 +537,7 @@ export function Detail({ ms, show }: Props) {
     ['tasks', '待办清单', m.actions.length],
     ['decisions', '决策记录', m.decisions.length],
     ['topics', '议题摘要', m.topics.length],
-    ['risks', '风险提示', pending.length],
+    ['risks', '风险提示', pending.length + unresolved.length],
     ['text', '发言原文', m.rows.length],
   ]
   return (
@@ -726,7 +741,17 @@ export function Detail({ ms, show }: Props) {
                 <Source m={m} ids={t.evidence} show={show} />
               </div>
             ))}
-            {!pending.length && <Empty>暂无待确认事项</Empty>}
+            {unresolved.map((d) => (
+              <div key={d.id} className="topic-row">
+                <AlertCircle className="risk-icon" />
+                <button onClick={() => show({ type: 'decision', item: d })}>
+                  <h3>{d.title}</h3>
+                  <p>{followup(m, d)} · 关联本场待办或确认无需行动</p>
+                </button>
+                <Source m={m} ids={d.evidence} show={show} />
+              </div>
+            ))}
+            {!unresolved.length && !pending.length && <Empty>暂无待确认事项</Empty>}
           </>
         )}
         {tab === 'text' && (

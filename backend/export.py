@@ -12,6 +12,25 @@ def safe(value):
     return text
 
 
+def spoken_time(task):
+    before = task.get("corrected_from")
+    return f"{before} → {task['raw']}" if before else task["raw"]
+
+
+def decision_followup(decision, actions):
+    if decision["status"] != "decided":
+        return ""
+    link = decision.get("action_id")
+    if link == "none":
+        return "无需后续行动"
+    task = next((t for t in actions if t["id"] == link), None)
+    if task is None:
+        return "待确认行动安排"
+    return " · ".join(
+        [task["title"], task["owner"] or "待认领", task["due"] or "期限待定", STATUSES[task["status"]]]
+    )
+
+
 def actions_csv(meeting):
     """Current action items only. Leave meeting transcripts and API metadata out."""
 
@@ -37,7 +56,7 @@ def actions_csv(meeting):
                     item["owner"],
                     item["candidate"],
                     item["due"],
-                    item["raw"],
+                    spoken_time(item),
                     STATUSES[item["status"]],
                     "是" if item["reviewed"] else "否",
                     item["note"],
@@ -89,9 +108,11 @@ def markdown(m):
     ]:
         doc.extend(["## " + heading, ""])
         for d in selected:
+            followup = decision_followup(d, actions)
             doc.append(
                 f"- **{DECISIONS[d['status']]}** {safe(d['title'])} · {sources(d)}"
                 + (" · 人工已确认" if d["reviewed"] else "")
+                + (" · " + safe(followup) if followup else "")
                 + (" · " + safe(d["note"]) if d.get("note") else "")
             )
         if not selected:
@@ -110,7 +131,7 @@ def markdown(m):
             t["title"],
             t["owner"] or ("候选 · " + t["candidate"] if t["candidate"] else "待认领"),
             t["due"] or "未确定",
-            t["raw"] or "—",
+            spoken_time(t) or "—",
             t.get("time_kind") or ("人工指定" if t.get("due_manual") else "—"),
             t["commitment"] or "—",
             STATUSES[t["status"]] + (" · 人工已核对" if t["reviewed"] else ""),

@@ -19,6 +19,8 @@ import {
 } from 'lucide-react'
 import { Button } from './components/ui/button'
 import { AudioPlayer, TurnList } from './Player'
+import { ModelSettings } from './ModelSettings'
+import { ItemLinks, changedDeadline } from './ItemLinks'
 import { PlanForm, Removal } from './MeetingControls'
 import {
   findMeeting,
@@ -76,6 +78,9 @@ function Changes({ id }: { id: string }) {
     time_kind: '时间性质',
     note: '说明',
     cancelled: '已撤销',
+    action_id: '行动安排',
+    related_id: '跨会议关联',
+    corrected_from: '更正前的期限',
   }
   const { data } = useQuery({
     queryKey: ['history', id],
@@ -121,6 +126,8 @@ function Edit({ item, ms, show }: { item: Task | Decision; ms: Meeting[]; show: 
     [due, setDue] = useState(task?.due || ''),
     [state, setState] = useState<string>(item.status)
   const [ids, select] = useState(item.evidence)
+  const [related, setRelated] = useState(item.related_id || '')
+  const [action, setAction] = useState('action_id' in item ? item.action_id || '' : '')
   const [clear, setClear] = useState(false)
   const [reason, explain] = useState('')
   const [removing, remove] = useState(false)
@@ -154,7 +161,13 @@ function Edit({ item, ms, show }: { item: Task | Decision; ms: Meeting[]; show: 
               status: disabled ? 'review' : confirm && state === 'review' ? 'todo' : state,
             }
           : { version, title, status: state, evidence: ids }
-        const ok = await save((task ? '/action-items/' : '/decisions/') + item.id, patch)
+        const ok = await save((task ? '/action-items/' : '/decisions/') + item.id, {
+          ...patch,
+          ...(related !== (item.related_id || '') ? { related_id: related } : {}),
+          ...(!task && state === 'decided' && action !== (('action_id' in item && item.action_id) || '')
+            ? { action_id: action }
+            : {}),
+        })
         wait(false)
         if (ok) show(null)
       }}
@@ -272,7 +285,12 @@ function Edit({ item, ms, show }: { item: Task | Decision; ms: Meeting[]; show: 
         </div>
       )}
       {task && task.risks.length > 0 && <p className="muted">当前待核对项 · {task.risks.join('、')}</p>}
+      {task?.corrected_from && <p className="muted">{changedDeadline(task)}</p>}
       {item.note && <div className="muted">{item.note}</div>}
+      <ItemLinks
+        {...{ item, m, ms, related, setRelated, action, setAction }}
+        decided={!task && state === 'decided'}
+      />
       <details className="source-box">
         <summary>重选原文依据（已选 {ids.length} 条）</summary>
         <Picker m={m} ids={ids} select={select} />
@@ -474,6 +492,7 @@ function Info({ help }: { help: boolean }) {
       </p>
       <h3>录音转写 · {data?.audio ? '已就绪' : '模型未就绪'}</h3>
       <p>SenseVoice 和说话人分离模型在本机运行。重叠发言、专有名词和人名需要人工核对。</p>
+      <ModelSettings health={data} />
       <h3>纪要提取 · 本地规则 {data?.rules}</h3>
       <p>
         本地分析按关键词和上下文识别中文会议，可能漏提或误判。

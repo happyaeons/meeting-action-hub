@@ -128,6 +128,7 @@ class Extraction(Record):
 
 
 class EditFact(Record):
+    related_id: str | None = Field(default=None, pattern=r"^(?:[0-9a-f]{16})?$")
     version: int = Field(ge=1)
     evidence: list[str] | None = Field(default=None, min_length=1, max_length=100)
     excluded: bool | None = None
@@ -150,6 +151,7 @@ class EditAction(EditFact):
 
 
 class EditDecision(EditFact):
+    action_id: str | None = Field(default=None, pattern=r"^(?:none|[0-9a-f]{16})?$")
     title: str | None = Field(default=None, min_length=1, max_length=260)
     status: DecisionState | None = None
 

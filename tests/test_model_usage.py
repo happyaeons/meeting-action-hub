@@ -145,11 +145,18 @@ def test_agent_workers_and_revisions_keep_distinct_request_ids(client, configure
             super().__init__(transport=transport.MockTransport(respond), **kwargs)
 
     monkeypatch.setattr(openai, "DefaultHttpxClient", OfflineClient)
-    first = last_event(client)["result"]
+    response = client.post(MEET, json=SOURCE)
+    events = [json.loads(line) for line in response.text.splitlines()]
+    workers = [event["workers"] for event in events if "workers" in event]
+    assert workers and workers[-1] == {role: "done" for role in agents.ROLES}
+    assert any("running" in step.values() for step in workers)
+    assert all(set(step) <= set(agents.ROLES) for step in workers)
+    first = events[-1]["result"]
     first_url = MEET + "/" + first["id"]
     original = client.get(first_url).json()
     info = original["model_usage"]
     assert info["requested_model"] == "gpt-5.4-mini"
+    assert all(isinstance(call["elapsed_ms"], int) and call["elapsed_ms"] >= 0 for call in info["calls"])
     assert {c["request_id"] for c in info["calls"]} == {f"req_{i}" for i in range(1, 6)}
     assert all(c["model"] == "gpt-5.4-mini-snapshot" for c in info["calls"])
     assert sum(c["total_tokens"] for c in info["calls"]) == 80

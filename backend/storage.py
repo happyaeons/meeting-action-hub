@@ -27,14 +27,15 @@ from sqlalchemy import (
 from sqlalchemy.exc import IntegrityError
 
 from .agents import analyze_model
-from .dates import normalize
+from .dates import corrected_from, normalize
 from .notes import analyze_local
+from .providers import profile_for
 from .schema import Source
 from .transcripts import parse_text, read_excel, serialize, structured
 from .usage import resolve_model
 from .validate import accepted, placeholder, risks, source_warnings, validated
 
-RULES = "2026.12.12.2"
+RULES = "2026.12.13.1"
 
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLE = ROOT / "data" / "demo.xlsx"
@@ -171,6 +172,51 @@ def evidence(c, mid, ids):
     return [by_id[i] for i in dict.fromkeys(ids)]
 
 
+def validate_links(c, row, data, fields):
+    """References are explicit and version-specific. Never guess a replacement item."""
+    mid, category = row["meeting_id"], row["category"]
+    if category == "decisions":
+        if data["status"] != "decided":
+            if fields.get("action_id"):
+                raise ValueError("请先将决策标为已决定")
+            if data.get("action_id"):
+                data["action_id"] = ""
+        elif fields.get("action_id") and fields["action_id"] != "none":
+            action = c.scalar(
+                select(item.c.data).where(
+                    item.c.id == fields["action_id"], item.c.meeting_id == mid, item.c.category == "actions"
+                )
+            )
+            if not action or action.get("excluded"):
+                raise ValueError("请选择本场会议中有效的待办")
+    target = fields.get("related_id")
+    if not target:
+        return
+    origin = check_meeting(c, mid)
+    visited = {row["id"]}
+    while target:
+        if target in visited:
+            raise ValueError("不能循环关联同一事项")
+        visited.add(target)
+        ref = (
+            c.execute(select(item).where(item.c.id == target, item.c.category == category)).mappings().first()
+        )
+        if not ref:
+            raise ValueError("找不到对应事项")
+        if target == fields["related_id"]:
+            other = check_meeting(c, ref["meeting_id"])
+            same_project = bool(origin["project"] and origin["project"] == other["project"])
+            previous = origin["previous"] == other["family"] and not (origin["project"] and other["project"])
+            if (
+                ref["data"].get("excluded")
+                or origin["family"] == other["family"]
+                or origin["sample"] != other["sample"]
+                or not (same_project or previous)
+            ):
+                raise ValueError("请关联同项目或已关联上场会议中的有效同类事项")
+        target = ref["data"].get("related_id")
+
+
 class Database:
     def __init__(self, path):
         Path(path).parent.mkdir(parents=True, exist_ok=True)
@@ -264,7 +310,9 @@ class Database:
                     select(meeting.c.id, meeting.c.model_usage).where(meeting.c.family == family, LIVE)
                 ).first()
                 if current and source and source.model_id:
-                    if (current.model_usage or {}).get("requested_model") != source.model_id:
+                    if (current.model_usage or {}).get(
+                        "model_option", (current.model_usage or {}).get("requested_model")
+                    ) != source.model_id:
                         return None
                 return current.id if current else None
 
@@ -345,7 +393,9 @@ class Database:
                         text=old["text"],
                         audio=old["audio"],
                         engine=old["engine"],
-                        model_id=(old["model_usage"] or {}).get("requested_model", ""),
+                        model_id=(old["model_usage"] or {}).get(
+                            "model_option", (old["model_usage"] or {}).get("requested_model", "")
+                        ),
                     )
                     digest = fingerprint(source, rows)
                     if any(
@@ -492,6 +542,7 @@ class Database:
             data["topics"], data["summary"] = summarize(segment(rows), data["decisions"], data["actions"])
         data["actions"].extend(data.get("withdrawn", []))
         mid = source.schedule_id or uuid.uuid4().hex[:16]
+        profile = profile_for(source.model_id) if source.model_id else None
         stage("save")
         try:
             with self.engine.begin() as c:
@@ -513,8 +564,13 @@ class Database:
                     ),
                     rules=RULES,
                     model_usage=(
-                        {"requested_model": source.model_id, "calls": draft._calls}
-                        if source.engine == "deepagents"
+                        {
+                            "requested_model": profile.model,
+                            "model_option": source.model_id,
+                            "provider": profile.provider,
+                            "calls": draft._calls,
+                        }
+                        if profile
                         else None
                     ),
                     sample=int(sample),
@@ -711,6 +767,7 @@ class Database:
                 raise Conflict("内容已有更新，请核对最新版本")
             fields = patch.model_dump(exclude_none=True, exclude={"version", "confirm", "clear_commitment"})
             data = {**old, **fields}
+            validate_links(c, row, data, fields)
             refs = evidence(c, row["meeting_id"], data["evidence"])
             data["evidence"] = [r["id"] for r in refs]
             if patch.excluded:
@@ -737,6 +794,9 @@ class Database:
                 if data["evidence"] != old["evidence"]:
                     data["reviewed"] = False
                     joined = " ".join(r["text"] for r in refs)
+                    data["corrected_from"] = corrected_from(
+                        "。".join(r["text"] for r in sorted(refs, key=lambda r: r["sequence"])), data["raw"]
+                    )
                     if data["raw"] and data["raw"] not in joined:
                         data["raw"] = ""
                         if not data.get("due_manual"):

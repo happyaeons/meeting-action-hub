@@ -1,12 +1,12 @@
 """Read-only, meeting-scoped answers using the configured chat model."""
 
 import json
-import os
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
 from .agents import model_client
+from .providers import contains_key, profile_for
 from .usage import CallRecorder
 
 
@@ -29,6 +29,8 @@ class ChatAnswer(BaseModel):
 def answer_meeting(meeting, chat: ChatRequest, selected):
     recorder = CallRecorder()
     context = {key: meeting[key] for key in ("title", "date", "summary", "topics", "actions", "decisions")}
+    for key in ("actions", "decisions"):
+        context[key] = [{k: v for k, v in obj.items() if k != "related_id"} for obj in context[key]]
     context["rows"] = [
         {key: row[key] for key in ("id", "timestamp", "speaker", "text")} for row in meeting["rows"]
     ]
@@ -55,12 +57,18 @@ def answer_meeting(meeting, chat: ChatRequest, selected):
     with model_client(selected, recorder, timeout=45, retries=0) as model:
         result = model.bind(response_format={"type": "json_object"}).invoke(messages)
     answer = ChatAnswer.model_validate_json(result.content)
-    if os.environ["OPENAI_API_KEY"] in answer.answer:
+    if contains_key(answer.answer):
         raise ValueError("响应包含敏感信息")
     available = {row["id"] for row in meeting["rows"]}
     sources = list(dict.fromkeys(source for source in answer.sources if source in available))
     content = answer.answer if sources else "这场会议的记录里没有足够依据回答这个问题。"
     reply = ChatAnswer(answer=content, sources=sources).model_dump()
     if recorder.calls:
-        reply["model_usage"] = {"requested_model": selected, "calls": recorder.calls}
+        p = profile_for(selected)
+        reply["model_usage"] = {
+            "requested_model": p.model,
+            "model_option": selected,
+            "provider": p.provider,
+            "calls": recorder.calls,
+        }
     return reply

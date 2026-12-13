@@ -145,3 +145,47 @@
     grid-column: 1 / -1;
   }
 }
+
+.agent-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.agent-steps li {
+  font-size: 12px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--muted);
+}
+.agent-steps [data-state='running'] {
+  color: var(--primary);
+  background: var(--tint);
+}
+.agent-steps [data-state='done'] {
+  color: var(--mint-ink);
+  background: var(--mint);
+}
+.agent-steps [data-state='error'] {
+  color: var(--rose-ink);
+  background: var(--rose);
+}
+.request-time {
+  font-weight: 500;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.model-settings {
+  padding-block: 12px;
+  border-block: 1px solid var(--line);
+}
+.model-settings select,
+.meeting-chat select,
+.usage-change select {
+  max-width: 100%;
+  min-width: 0;
+}
+.model-settings p {
+  margin-block: 8px;
+}

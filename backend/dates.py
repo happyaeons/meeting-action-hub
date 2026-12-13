@@ -40,6 +40,23 @@ def expressions(text):
     return [m[0] for m in date_spans(text)]
 
 
+def corrected_from(text, final):
+    """Require a spoken correction connecting the two dates, not two different deliverables."""
+    dates = list(date_spans(text))
+    for a, b in reversed(list(zip(dates, dates[1:]))):
+        middle = text[a.end() : b.start()]
+        if (
+            b[0] == final
+            and a[0] != final
+            and re.search(
+                r"(?:不对|改到|改成|改为|说错了?|更正|口误|推迟到|提前到)(?:[，,。\s]|改到|改为|改成|应该是|是|到|为)*$",
+                middle,
+            )
+        ):
+            return a[0]
+    return ""
+
+
 def without_dates(text):
     for m in reversed(list(date_spans(text))):
         text = text[: m.start()] + text[m.end() :]

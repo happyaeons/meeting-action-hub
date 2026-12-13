@@ -21,44 +21,71 @@ if [[ -z "$HUB_PORT" ]]; then
 fi
 export HUB_PORT
 
-print '会后行动台 · GPT 文字分析'
+print '会后行动台 · 模型服务'
 print '密钥只供本次运行使用。录音在本机转写。'
-print '选择 DeepAgents 模型生成时，会将标题、日期和发言发送给所选服务，可能产生费用。'
-print
-read -r 'provider?选择接口　1 OpenAI 官方（默认）　2 其他兼容服务　'
+print '使用云端分析或问答会将会议文字发给所选服务，可能产生费用。'
+print '1  OpenAI 官方（默认）     2  其他兼容服务'
+print '3  DeepSeek             4  MiniMax'
+print '5  本机模型，仅 127.0.0.1'
+read -r 'provider?选择接口（1–5）　'
+export LLM_MODELS=''
 case "$provider" in
   1|'')
     OPENAI_BASE_URL='https://api.openai.com/v1'
     LLM_MODEL='gpt-5.4-mini'
-    print "接口　$OPENAI_BASE_URL　　默认模型　$LLM_MODEL"
     ;;
   2)
     read -r 'OPENAI_BASE_URL?输入服务商提供的 HTTPS Base URL（一般以 /v1 结尾）　'
     if [[ "$OPENAI_BASE_URL" != https://?* || "$OPENAI_BASE_URL" == *[[:space:]@?#]* ]]; then
-      print '地址无效。请填写服务商给出的 HTTPS 接口根地址，地址中不要包含密钥。'
+      print '请填写 HTTPS 接口地址，地址中不要包含密钥。'
       exit 1
     fi
-    read -r 'models?输入服务商支持的模型 ID，多个用英文逗号分隔，首项为默认模型　'
-    if [[ ! "$models" =~ '^[a-zA-Z0-9][a-zA-Z0-9_./:-]{0,127}(,[a-zA-Z0-9][a-zA-Z0-9_./:-]{0,127})*$' || "$models" == *://* ]]; then
-      print '请填写有效的模型 ID，用英文逗号分隔，不加空格。'
+    LLM_MODEL=''
+    ;;
+  3)
+    OPENAI_BASE_URL='https://api.deepseek.com'
+    LLM_MODEL='deepseek-flash'
+    ;;
+  4)
+    OPENAI_BASE_URL='https://api.minimax.cn/v1'
+    LLM_MODEL='MiniMax-M4'
+    ;;
+  5)
+    read -r 'localPort?本机模型端口（默认 11434）　'
+    localPort="${localPort:-11434}"
+    if [[ ! "$localPort" =~ '^[1-9][0-9]{0,4}$' ]] || (( localPort > 65535 )); then
+      print '端口应在 1 到 65535 之间。'
       exit 1
     fi
-    LLM_MODEL="${models%%,*}"
-    if [[ "$models" == *,* ]]; then export LLM_MODELS="$models"; fi
-    print '请只使用该服务商签发的密钥。'
+    OPENAI_BASE_URL="http://127.0.0.1:$localPort/v1"
+    LLM_MODEL=''
     ;;
   *)
-    print '请重新打开并选择 1 或 2。'
+    print '请重新打开并选择 1 至 5。'
     exit 1
     ;;
 esac
-
-print '本次运行可在页面选择模型，具体可用性取决于账号权限。'
-read -rs 'OPENAI_API_KEY?在此粘贴 API Key（不显示字符），然后按回车　'
-print
-if [[ -z "$OPENAI_API_KEY" || "$OPENAI_API_KEY" == *[[:space:]]* ]]; then
-  print '未输入密钥或密钥包含空白，已取消启动。'
-  exit 1
+if [[ "$provider" != 1 && -n "$provider" ]]; then
+  if [[ -n "$LLM_MODEL" ]]; then print "直接回车使用预设模型 $LLM_MODEL。请以服务商账户可用模型为准。"; fi
+  read -r 'models?输入服务商支持的模型 ID，多个用英文逗号分隔，首项为默认模型　'
+  if [[ -z "$models" ]]; then models="$LLM_MODEL"; fi
+  if [[ ! "$models" =~ '^[a-zA-Z0-9][a-zA-Z0-9_./:-]{0,127}(,[a-zA-Z0-9][a-zA-Z0-9_./:-]{0,127})*$' || "$models" == *://* || "$models" == *sk-* ]]; then
+    print '请填写有效的模型 ID，不要填密钥。'
+    exit 1
+  fi
+  LLM_MODEL="${models%%,*}"
+  LLM_MODELS="$models"
+fi
+if [[ "$provider" == 5 ]]; then
+  OPENAI_API_KEY='local-only-placeholder'
+else
+  print '请只使用所选服务商签发的密钥。'
+  read -rs 'OPENAI_API_KEY?在此粘贴 API Key（不显示字符），然后按回车　'
+  print
+  if [[ -z "$OPENAI_API_KEY" || "$OPENAI_API_KEY" == *[[:space:]]* ]]; then
+    print '未输入密钥或密钥包含空白，已取消启动。'
+    exit 1
+  fi
 fi
 export OPENAI_BASE_URL LLM_MODEL OPENAI_API_KEY
 print '请在新页面选择「新建会议 → 分析方式 → DeepAgents 模型 → 分析模型」。'
