@@ -20,7 +20,7 @@ from . import audio, speech
 from .access import HostedAccess
 from .agents import configured
 from .chat import ChatRequest, answer_meeting
-from .export import markdown
+from .export import actions_csv, markdown
 from .schema import (
     EditAction,
     EditDecision,
@@ -33,7 +33,8 @@ from .schema import (
     Source,
 )
 from .storage import ROOT, RULES, SAMPLE, Conflict, Database
-from .transcripts import MAX_BYTES, parse_text, read_file
+from .transcripts import MAX_BYTES, ExcelMapping, excel_columns, parse_text, read_file
+from .usage import model_options, resolve_model
 
 DIST = Path(os.getenv("HUB_DIST", ROOT / "web" / "dist"))
 DEMO_AUDIO = ROOT / "data" / "双人会议_合成示例.mp3"
@@ -104,9 +105,15 @@ def liveness():
 
 @api.get("/health")
 def health():
+    models = model_options()
     return dict(
-        audio=not TEXT_ONLY and audio.ready(), sample_audio=not TEXT_ONLY and DEMO_AUDIO.is_file(),
-        deepagents=configured(), text_only=TEXT_ONLY, status="ok", rules=RULES
+        audio=not TEXT_ONLY and audio.ready(),
+        sample_audio=not TEXT_ONLY and DEMO_AUDIO.is_file(),
+        deepagents=bool(models),
+        models=models,
+        text_only=TEXT_ONLY,
+        status="ok",
+        rules=RULES,
     )
 
 
@@ -116,8 +123,19 @@ def preview(body: dict):
 
 
 @api.post("/import")
-def upload(file: UploadFile = File()):
-    return read_file(file.filename or "", file.file.read(MAX_BYTES + 1))
+def upload(file: UploadFile = File(), mapping: str = Form("", max_length=1024)):
+    try:
+        columns = ExcelMapping.model_validate_json(mapping) if mapping else None
+    except ValueError:
+        raise HTTPException(422, "请选择有效的正文列，且各字段不能使用同一列") from None
+    return read_file(file.filename or "", file.file.read(MAX_BYTES + 1), columns)
+
+
+@api.post("/import/columns")
+def columns(
+    file: UploadFile = File(), sheet: str = Form("", max_length=80), header: int = Form(1, ge=1, le=500)
+):
+    return excel_columns(file.file.read(MAX_BYTES + 1), sheet, header)
 
 
 def stream(work):
@@ -179,7 +197,7 @@ def sample_workbook():
 
 @api.get("/sample.mp3")
 def sample_audio():
-    if not DEMO_AUDIO.is_file():
+    if TEXT_ONLY or not DEMO_AUDIO.is_file():
         raise HTTPException(404, "没有找到合成示例")
     return FileResponse(DEMO_AUDIO, media_type="audio/mpeg")
 
@@ -237,8 +255,9 @@ def meeting_chat(mid: str, chat: ChatRequest):
         raise HTTPException(422, "请输入问题")
     if not configured():
         raise HTTPException(503, "请先在后端配置 AI 模型（LLM_MODEL 和 OPENAI_API_KEY）")
+    selected = resolve_model(chat.model_id)
     try:
-        return answer_meeting(meeting, chat)
+        return answer_meeting(meeting, chat, selected)
     except Exception as exc:
         logger.warning("Meeting chat failed: %s", type(exc).__name__)
         raise HTTPException(502, "会议问答失败，请检查模型配置或稍后重试") from exc
@@ -280,6 +299,17 @@ def details(mid: str):
     if not items:
         raise HTTPException(404, "会议不存在")
     return items[0]
+
+
+@api.get("/meetings/{mid}/export.csv")
+def export_actions(mid: str):
+    m = details(mid)
+    name = quote((m["date"] or "日期未指定") + "-" + m["title"][:58] + "-待办.csv", safe="")
+    return Response(
+        actions_csv(m),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": "attachment; filename*=UTF-8''" + name},
+    )
 
 
 @api.get("/meetings/{mid}/export.md")

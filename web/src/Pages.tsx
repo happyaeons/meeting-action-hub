@@ -1,4 +1,5 @@
 import { FollowUp } from './FollowUp'
+import { ModelUsage } from './ModelUsage'
 import { useRef, useState, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import {
@@ -43,6 +44,7 @@ import {
   names,
   unique,
   useSave,
+  useHealth,
   voiceCount,
   serialize,
   downloadTranscript,
@@ -96,6 +98,15 @@ export function Avatar({ name }: { name: string }) {
     </span>
   )
 }
+const meetingTone = (kind: string) =>
+  ({ 产品评审: 'lavender', 周会: 'sky', 客户复盘: 'yellow' })[kind] || 'plain'
+
+function riskTone(risk: string) {
+  if (/负责人|认领|接单/.test(risk)) return 'rose'
+  if (/期限|日期|截止/.test(risk)) return 'peach'
+  return 'lavender'
+}
+
 export function Tag({ code, children }: { code: string; children: ReactNode }) {
   return <span className={'tag ' + code}>{children}</span>
 }
@@ -147,7 +158,7 @@ function MeetingCard({ m, full = false, show }: { m: Meeting; full?: boolean; sh
             )}
           </div>
         </div>
-        <Tag code="plain">{m.kind}</Tag>
+        <Tag code={meetingTone(m.kind)}>{m.kind}</Tag>
       </Link>
       <Controls m={m} show={show} compact={!full} />
     </div>
@@ -155,6 +166,7 @@ function MeetingCard({ m, full = false, show }: { m: Meeting; full?: boolean; sh
 }
 
 export function Home({ ms, show, start }: Props & { start: (file: File) => void }) {
+  const textOnly=!!useHealth().data?.text_only
   const [drag, setDrag] = useState(false)
   const ref = useRef<HTMLInputElement>(null)
   const tasks = allTasks(ms),
@@ -162,21 +174,21 @@ export function Home({ ms, show, start }: Props & { start: (file: File) => void 
     unassigned = tasks.filter((t) => !t.owner),
     undated = tasks.filter((t) => !t.due)
   const stats = [
-    { label: '会议总数', n: ms.length, to: '/meetings', Icon: MessageSquareText, tone: 'violet' },
-    { label: '提取待办', n: tasks.length, to: '/tasks', Icon: ListChecks, tone: 'blue' },
+    { label: '会议总数', n: ms.length, to: '/meetings', Icon: MessageSquareText, tone: 'sky' },
+    { label: '提取待办', n: tasks.length, to: '/tasks', Icon: ListChecks, tone: 'mint' },
     {
       label: '待认领任务',
       n: unassigned.length,
       to: '/tasks?filter=owner',
       Icon: UserRoundSearch,
-      tone: 'peach',
+      tone: 'rose',
     },
     {
       label: '缺少截止时间',
       n: undated.length,
       to: '/tasks?filter=due',
       Icon: CalendarClock,
-      tone: 'amber',
+      tone: 'peach',
     },
   ]
   const { next } = useUpcoming(ms)
@@ -198,13 +210,13 @@ export function Home({ ms, show, start }: Props & { start: (file: File) => void 
         }}
       >
         <div className="hero-copy">
-          <h1>{drag ? '松开文件，开始转写' : '将会议录音转为行动清单'}</h1>
-          <p>拖入音频文件，自动转写发言、总结会议并提取待办。</p>
+          <h1>{drag ? '松开文件，开始导入' : textOnly ? '将会议转写整理成行动清单' : '将会议录音转为行动清单'}</h1>
+          <p>{textOnly ? '上传转写或粘贴文字，自动总结会议并提取待办。' : '拖入音频文件，自动转写发言、总结会议并提取待办。'}</p>
           <div className="flex gap-3 flex-wrap">
-            <Button onClick={() => ref.current?.click()}>
+            {!textOnly && <Button onClick={() => ref.current?.click()}>
               <Upload />
               导入音频
-            </Button>
+            </Button>}
             <Button asChild variant="secondary">
               <Link to="/meetings/new?input=text">
                 <FileText />
@@ -239,8 +251,8 @@ export function Home({ ms, show, start }: Props & { start: (file: File) => void 
       )}
       <section className="stats" aria-label="会议与待办统计">
         {stats.map(({ Icon, label, n, to, tone }) => (
-          <Link key={to} to={to}>
-            <i className={tone}>
+          <Link key={to} to={to} className={tone}>
+            <i>
               <Icon />
             </i>
             <div>
@@ -262,7 +274,7 @@ export function Home({ ms, show, start }: Props & { start: (file: File) => void 
           {ms.length ? (
             ms.slice(0, 4).map((m) => <MeetingCard m={m} show={show} key={m.id} />)
           ) : (
-            <Empty>导入录音或文字后，会议将显示在这里</Empty>
+            <Empty>导入会议后，纪要将显示在这里</Empty>
           )}
         </section>
         <section className="panel list-panel reviews">
@@ -278,12 +290,12 @@ export function Home({ ms, show, start }: Props & { start: (file: File) => void 
           {review.length ? (
             review.slice(0, 4).map((t) => (
               <button className="review-card" key={t.id} onClick={() => show({ type: 'task', item: t })}>
-                <i className={!t.owner ? 'owner' : 'time'}>{!t.owner ? <UserRound /> : <Clock3 />}</i>
+                <i className={riskTone(taskRisk(t))}>{!t.owner ? <UserRound /> : <Clock3 />}</i>
                 <div>
                   <h3>{t.title}</h3>
                   <p>{shortTitle(findMeeting(ms, t.meeting_id).title)}</p>
                 </div>
-                <Tag code={!t.owner ? 'red' : 'warn'}>{taskRisk(t)}</Tag>
+                <Tag code={riskTone(taskRisk(t))}>{taskRisk(t)}</Tag>
               </button>
             ))
           ) : (
@@ -370,7 +382,7 @@ export function Library({ ms, show }: Props) {
             {list.map((m) => (
               <MeetingCard m={m} full show={show} key={m.id} />
             ))}
-            {!list.length && <Empty>{q ? '暂无符合条件的会议' : '暂无会议，可安排日程或导入录音'}</Empty>}
+            {!list.length && <Empty>{q ? '暂无符合条件的会议' : '暂无会议，可安排日程或导入会议'}</Empty>}
           </>
         )}
       </div>
@@ -431,7 +443,7 @@ function TaskRow({ m, t, show }: { m: Meeting; t: Task; show: Show }) {
         {t.raw && <small>原话「{t.raw}」</small>}
       </button>
       <button onClick={edit}>
-        <Tag code={t.status}>{t.risks[0] || status[t.status]}</Tag>
+        <Tag code={t.risks[0] ? riskTone(t.risks[0]) : t.status}>{t.risks[0] || status[t.status]}</Tag>
       </button>
       <Source m={m} ids={t.evidence} show={show} />
       <button className="tool" aria-label={'编辑' + t.title} onClick={edit}>
@@ -518,7 +530,7 @@ export function Detail({ ms, show }: Props) {
       <div className="page-head details-head">
         <div>
           <div className="meta">
-            <Tag code="violet">{m.kind}</Tag>
+            <Tag code={meetingTone(m.kind)}>{m.kind}</Tag>
             {m.project && <span>{m.project}</span>}
             {m.sample === 1 && <span>合成示例</span>}
             <span>
@@ -540,12 +552,23 @@ export function Detail({ ms, show }: Props) {
               导出 Markdown
             </a>
           </Button>
-          <Button variant="secondary" asChild><Link to={'/chat?meeting=' + m.id}>会议问答</Link></Button>
-          <Button variant="secondary" onClick={() => show({ type: 'plan', meeting: m })}>编辑会议</Button>
+          <Button variant="secondary" asChild>
+            <a href={API + '/meetings/' + m.id + '/export.csv'} download>
+              <Download />
+              导出待办 CSV
+            </a>
+          </Button>
+          <Button variant="secondary" asChild>
+            <Link to={'/chat?meeting=' + m.id}>会议问答</Link>
+          </Button>
+          <Button variant="secondary" onClick={() => show({ type: 'plan', meeting: m })}>
+            编辑会议
+          </Button>
           <Controls m={m} show={show} />
         </div>
       </div>
       <FollowUp m={m} ms={ms} show={show} />
+      <ModelUsage meeting={m} review={corrections} />
       <section className="panel overview">
         <h2>
           <ScanText />
@@ -692,7 +715,7 @@ export function Detail({ ms, show }: Props) {
           <>
             {pending.map((t) => (
               <div key={t.id} className="topic-row">
-                <AlertCircle className="text-amber-600" />
+                <AlertCircle className="risk-icon" />
                 <button onClick={() => show({ type: 'task', item: t })}>
                   <h3>{t.title}</h3>
                   <p>
@@ -763,10 +786,18 @@ function MeetingFilter({ ms, mid, set }: { ms: Meeting[]; mid: string; set: (id:
 }
 export function Tasks({ ms, show }: Props) {
   const [params, set] = useSearchParams()
-  const [view, setView] = useState(() => window.matchMedia('(max-width: 760px)').matches ? 'table' : 'board')
-  const [showDone, setShowDone] = useState(false)
-  const today = new Date().toLocaleDateString('sv-SE')
-  const overdue = (task: Task) => !!task.due && task.due < today && task.status !== 'done'
+  const { today } = useUpcoming(ms)
+  const [defaultView] = useState(() =>
+    window.matchMedia('(max-width: 760px)').matches ? 'table' : 'board',
+  )
+  const view = params.get('view') || defaultView
+  const table = view === 'table'
+  const sort = params.get('sort') === 'latest' ? 'latest' : 'earliest'
+  const setOption = (name: 'filter' | 'sort' | 'view', value: string) => {
+    const next = new URLSearchParams(params)
+    next.set(name, value)
+    set(next)
+  }
   const [selected, choose] = useState(''),
     [person, pick] = useState(''),
     [risk, setRisk] = useState('')
@@ -777,15 +808,8 @@ export function Tasks({ ms, show }: Props) {
   const byOwner = byMeeting.filter((t) => !owner || owner === t.owner)
   const reasons = unique(byOwner.flatMap((t) => t.risks))
   const reason = reasons.includes(risk) ? risk : ''
-  const filter = params.get('filter') || 'all'
-  const sort = params.get('sort') === 'latest' ? 'latest' : 'earliest'
-  const setOption = (name: 'filter' | 'sort', value: string) => {
-    const next = new URLSearchParams(params)
-    next.set(name, value)
-    set(next)
-  }
-  const save = useSave()
   const all = byOwner.filter((t) => !reason || t.risks.includes(reason))
+  const overdue = (t: Task) => !!t.due && t.due < today && t.status !== 'done'
   const groups: Record<string, [string, (a: Task) => boolean]> = {
     all: ['全部任务', () => true],
     risk: ['待确认', (a) => a.status === 'review'],
@@ -794,31 +818,35 @@ export function Tasks({ ms, show }: Props) {
     due: ['缺日期', (a) => !a.due],
     overdue: ['已逾期', overdue],
   }
-  const tasks = all.filter((groups[filter] || groups.all)[1])
-    .sort((a, b) => {
-      if (!a.due || !b.due) return Number(!a.due) - Number(!b.due)
-      return sort === 'latest' ? b.due.localeCompare(a.due) : a.due.localeCompare(b.due)
-    })
-  const priority = (task: Task) => overdue(task) ? '已逾期' : task.risks[0]
-  const openTask = (task: Task) => show({ type: 'task', item: task })
-  const [drag, setDrag] = useState<Task | null>(null)
-  const move = (t: Task, to: string) => {
-    if (to === t.status) return
-    if (t.risks.length && to !== 'review') return show({ type: 'task', item: t })
-    void save('/tasks/' + t.id + '/status', { version: t.version, status: to })
-  }
+  const requested = params.get('filter') || 'all'
+  const filter = Object.hasOwn(groups, requested) ? requested : 'all'
+  const tasks = all.filter(groups[filter][1]).sort((a, b) => {
+    if (!a.due || !b.due) return Number(!a.due) - Number(!b.due)
+    return sort === 'latest' ? b.due.localeCompare(a.due) : a.due.localeCompare(b.due)
+  })
+  const listKey = JSON.stringify([filter, mid, owner, reason])
   return (
-    <>
+    <div className="task-view">
       <div className="page-head">
-        <div>
+        <div className="board-heading">
           <h1>任务看板</h1>
-          <p>拖动卡片或点击任务，即可更新进度。</p>
+          <div className="task-layout" role="group" aria-label="任务视图">
+            <button aria-pressed={!table} onClick={() => setOption('view', 'board')}>
+              看板
+            </button>
+            <button aria-pressed={table} onClick={() => setOption('view', 'table')}>
+              表格
+            </button>
+          </div>
         </div>
-        <div className="flex gap-2 flex-wrap">
-          <button className="filter" aria-pressed={view === 'board'} onClick={() => setView('board')}>看板</button>
-          <button className="filter" aria-pressed={view === 'table'} onClick={() => setView('table')}>表格</button>
+        <div className="board-filters">
           <MeetingFilter ms={ms} mid={mid} set={choose} />
-          <select className="filter" aria-label="按截止日期排序" value={sort} onChange={e => setOption('sort', e.target.value)}>
+          <select
+            className="filter deadline-order"
+            aria-label="按截止日期排序"
+            value={sort}
+            onChange={(e) => setOption('sort', e.target.value)}
+          >
             <option value="earliest">截止日期：从早到晚</option>
             <option value="latest">截止日期：从晚到早</option>
           </select>
@@ -846,66 +874,202 @@ export function Tasks({ ms, show }: Props) {
           </select>
         </div>
       </div>
-      <div className="pills">
-        {Object.entries(groups).map(([key, [label, check]]) => (
+      <div className="board-tools">
+        <div className="pills" role="group" aria-label="任务筛选">
+          {Object.entries(groups).map(([key, [label, check]]) => (
+            <button
+              key={key}
+              className={filter === key ? 'selected' : ''}
+              aria-pressed={filter === key}
+              onClick={() => setOption('filter', key)}
+            >
+              {label} <b>{all.filter(check).length}</b>
+            </button>
+          ))}
+        </div>
+        <small>{table ? '点击事项查看原话或更新进度' : '在列内滚动查看更多，拖动卡片更新进度'}</small>
+      </div>
+      {table ? (
+        <TaskTable key={listKey + sort} tasks={tasks} ms={ms} show={show} overdue={overdue} />
+      ) : (
+        <TaskLanes key={listKey} tasks={tasks} ms={ms} show={show} overdue={overdue} />
+      )}
+    </div>
+  )
+}
+
+type TaskListProps = Props & { tasks: Task[]; overdue: (t: Task) => boolean }
+
+function TaskRisks({ task, late }: { task: Task; late: boolean }) {
+  return (
+    <>
+      {late && <Tag code="peach">已逾期</Tag>}
+      {task.risks.map((r) => (
+        <Tag key={r} code={riskTone(r)}>
+          {r}
+        </Tag>
+      ))}
+    </>
+  )
+}
+
+function TaskTable({ ms, show, tasks, overdue }: TaskListProps) {
+  return (
+    <div className="panel task-grid-table">
+      <table aria-label="任务明细">
+        <thead>
+          <tr>
+            {['事项', '会议', '负责人', '截止日', '状态', '风险'].map((label) => (
+              <th key={label} scope="col">
+                {label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {tasks.map((t) => (
+            <tr key={t.id}>
+              <td className="grid-task">
+                <button onClick={() => show({ type: 'task', item: t })}>{t.title}</button>
+              </td>
+              <td className="grid-meeting">{findMeeting(ms, t.meeting_id).title}</td>
+              <td className="grid-owner">{t.owner || '待认领'}</td>
+              <td className="grid-date">{t.due || t.raw || '未定日期'}</td>
+              <td className="grid-state">
+                <Tag code={t.status}>{status[t.status]}</Tag>
+              </td>
+              <td className="grid-risks">
+                {overdue(t) || t.risks.length ? (
+                  <span className="card-flags">
+                    <TaskRisks task={t} late={overdue(t)} />
+                  </span>
+                ) : (
+                  <span className="no-risk">—</span>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {!tasks.length && <p className="lane-empty">暂无符合条件的任务</p>}
+    </div>
+  )
+}
+
+const taskStates = Object.keys(status) as Task['status'][]
+
+function TaskLanes({ ms, show, tasks, overdue }: TaskListProps) {
+  const save = useSave()
+  const [showDone, setShowDone] = useState(
+    () => tasks.length > 0 && tasks.every((t) => t.status === 'done'),
+  )
+  const lanes = taskStates.map((key) => ({ key, cards: tasks.filter((t) => t.status === key) }))
+  const [mobileLane, selectLane] = useState<Task['status'] | null>(null)
+  const activeLane = mobileLane ?? lanes.find((lane) => lane.cards.length)?.key ?? 'review'
+  const [drag, setDrag] = useState<Task | null>(null)
+  const move = (t: Task, to: Task['status']) => {
+    if (to === t.status) return
+    if (t.risks.length && to !== 'review') return show({ type: 'task', item: t })
+    void save('/tasks/' + t.id + '/status', { version: t.version, status: to })
+  }
+  return (
+    <>
+      <div className="lane-switch" role="group" aria-label="任务状态">
+        {lanes.map(({ key, cards }) => (
           <button
             key={key}
-            className={filter === key ? 'selected' : ''}
-            onClick={() => setOption('filter', key)}
+            className={key}
+            aria-pressed={activeLane === key}
+            onClick={() => selectLane(key)}
           >
-            {label} <b>{all.filter(check).length}</b>
+            {status[key]} <b>{cards.length}</b>
           </button>
         ))}
       </div>
-      {view === 'table' ? <div className="panel task-grid-table">
-        <table aria-label="任务明细">
-          <thead><tr>{['事项', '会议', '负责人', '截止日', '状态', '风险'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
-          <tbody>{tasks.map(t => <tr key={t.id}>
-            <td><button onClick={() => openTask(t)}>{t.title}</button></td>
-            <td>{findMeeting(ms, t.meeting_id).title}</td><td>{t.owner || '待认领'}</td>
-            <td>{t.due || t.raw || '未定日期'}</td><td>{status[t.status]}</td><td>{priority(t) || '—'}</td>
-          </tr>)}</tbody>
-        </table>
-        {!tasks.length && <p className="lane-empty">暂无符合条件的任务</p>}
-      </div> : <div className="board compact-board">
-        {(Object.keys(status) as Task['status'][]).map((key) => {
-          const cards = tasks.filter((a) => a.status === key)
-          return (
-            <section
-              className={'lane ' + key}
-              key={key}
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault()
-                if (drag) move(drag, key)
-                setDrag(null)
-              }}
-            >
-              <h3>
-                <i />
-                {status[key]}
-                <span>{cards.length}</span>
-                {key === 'done' && cards.length > 0 && <button className="lane-toggle" aria-expanded={showDone} onClick={() => setShowDone(value => !value)}>{showDone ? '折叠' : '展开'}</button>}
-              </h3>
-              {(key !== 'done' || showDone) && cards.map(t => (
-                <article key={t.id} className="panel task-card" draggable
-                  onDragStart={e => {
-                    setDrag(t)
-                    e.dataTransfer.setData('text/plain', t.id)
-                  }}
-                  onDragEnd={() => setDrag(null)}
+      <div className={'board' + (drag ? ' dragging' : '')}>
+        {lanes.map(({ key, cards }) => (
+          <section
+            className={
+              'lane ' + key + (cards.length ? '' : ' vacant') + (activeLane === key ? ' current' : '')
+            }
+            aria-label={status[key]}
+            key={key}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault()
+              if (drag) move(drag, key)
+              setDrag(null)
+            }}
+          >
+            <h3>
+              <i />
+              {status[key]}
+              <span>{cards.length}</span>
+              {key === 'done' && cards.length > 0 && (
+                <button
+                  className="lane-toggle"
+                  aria-expanded={showDone}
+                  onClick={() => setShowDone(!showDone)}
                 >
-                  <button className="w-full text-left" onClick={() => openTask(t)}>
-                    <h3>{t.title}</h3>
-                    <small>{t.owner || '待认领'} · {t.due || t.raw || '未定日期'}</small>
-                    {priority(t) && <Tag code="warn">{priority(t)}</Tag>}
-                  </button>
-                </article>
-              ))}
-            </section>
-          )
-        })}
-      </div>}
+                  {showDone ? '折叠' : '展开'}
+                </button>
+              )}
+            </h3>
+            <div className="lane-list">
+              {cards.map((t) => {
+                const m = findMeeting(ms, t.meeting_id)
+                return (
+                  <article
+                    key={t.id}
+                    className="panel task-card"
+                    draggable
+                    onDragStart={(e) => {
+                      setDrag(t)
+                      e.dataTransfer.setData('text/plain', t.id)
+                    }}
+                    onDragEnd={() => setDrag(null)}
+                  >
+                    <button className="card-open" onClick={() => show({ type: 'task', item: t })}>
+                      <span className="card-context">
+                        <small title={m.title}>{shortTitle(m.title)}</small>
+                        <span className="card-flags">
+                          <TaskRisks task={t} late={overdue(t)} />
+                          {t.reviewed ? (
+                            <Tag code="done">人工已核对</Tag>
+                          ) : (
+                            t.commitment && <Tag code="violet">口头承诺</Tag>
+                          )}
+                        </span>
+                      </span>
+                      <span className="card-title" title={t.title}>
+                        {t.title}
+                      </span>
+                    </button>
+                    <div className="card-end">
+                      <span className="card-owner" title={t.owner || '待认领'}>
+                        {t.owner ? (
+                          <>
+                            <Avatar name={t.owner} />
+                            <span>{t.owner}</span>
+                          </>
+                        ) : (
+                          '待认领'
+                        )}
+                      </span>
+                      <span className="card-date" title={t.due || t.raw || '未定日期'}>
+                        <CalendarDays />
+                        <span>{t.due || t.raw || '未定日期'}</span>
+                      </span>
+                      <Source m={m} ids={t.evidence} show={show} />
+                    </div>
+                  </article>
+                )
+              })}
+              {!cards.length && <p className="lane-empty">{drag ? '拖到这里' : '暂无任务'}</p>}
+            </div>
+          </section>
+        ))}
+      </div>
     </>
   )
 }

@@ -10,6 +10,8 @@ from pathlib import Path
 from zipfile import ZipFile
 
 from openpyxl import load_workbook
+from openpyxl.utils import get_column_letter
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 MAX_BYTES = 6 * 1024 * 1024
 MAX_LINES = 2500
@@ -126,22 +128,96 @@ def sheet_date(value):
     return ""
 
 
-def read_excel(blob: bytes, default_title="新会议"):
-    with ZipFile(io.BytesIO(blob)) as archive:
-        if len(archive.infolist()) > 500 or sum(f.file_size for f in archive.infolist()) > 32 * 1024**2:
-            raise ValueError("解压后的工作簿过大，请拆分文件")
-    workbook = load_workbook(io.BytesIO(blob), read_only=True, data_only=True, keep_links=False)
+class ExcelMapping(BaseModel):
+    """Explicitly choose one sheet, preserving original one-based row and column numbers."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    sheet: str = Field(min_length=1, max_length=80)
+    header: int = Field(ge=1, le=500)
+    body: int = Field(ge=1, le=64)
+    speaker: int | None = Field(default=None, ge=1, le=64)
+    time: int | None = Field(default=None, ge=1, le=64)
+    group: int | None = Field(default=None, ge=1, le=64)
+
+    @model_validator(mode="after")
+    def distinct(self):
+        indices = [v for v in (self.body, self.speaker, self.time, self.group) if v is not None]
+        if len(indices) != len(set(indices)):
+            raise ValueError("同一列不能重复选择")
+        return self
+
+    def labels(self, width):
+        labels = [""] * width
+        for index, key in (
+            (self.body, "text"),
+            (self.speaker, "speaker"),
+            (self.time, "time"),
+            (self.group, "meeting_id"),
+        ):
+            if index is not None:
+                if index > width:
+                    raise ValueError("所选列超过工作表范围，请重新选择")
+                labels[index - 1] = key
+        return labels
+
+
+def open_excel(blob):
+    if not blob or len(blob) > MAX_BYTES:
+        raise ValueError("请选择非空且不大于 6 MB 的文件")
+    try:
+        with ZipFile(io.BytesIO(blob)) as archive:
+            if len(archive.infolist()) > 500 or sum(f.file_size for f in archive.infolist()) > 32 * 1024**2:
+                raise ValueError("解压后的工作簿过大，请拆分文件")
+        return load_workbook(io.BytesIO(blob), read_only=True, data_only=True, keep_links=False)
+    except ValueError:
+        raise
+    except Exception as exc:
+        raise ValueError("无法读取 Excel，请检查工作簿格式或密码保护") from exc
+
+
+def excel_columns(blob, sheet, header):
+    workbook = open_excel(blob)
+    try:
+        names = [ws.title for ws in workbook.worksheets]
+        if not names or (sheet and sheet not in names):
+            raise ValueError("未找到工作表，请重新选择")
+        ws = workbook[sheet or names[0]]
+        row = next(
+            ws.iter_rows(
+                min_row=header, max_row=header, max_col=min(64, ws.max_column or 64), values_only=True
+            ),
+            (),
+        )
+        columns = [
+            f"{get_column_letter(i)} · {cell(value)[:60] or '无列名'}" for i, value in enumerate(row, 1)
+        ]
+        return dict(sheets=names, sheet=ws.title, header=header, columns=columns)
+    finally:
+        workbook.close()
+
+
+def read_excel(blob: bytes, default_title="新会议", mapping: ExcelMapping | None = None):
+    workbook = open_excel(blob)
     meta, groups = {}, defaultdict(list)
     try:
-        for sheet in workbook:
-            if sheet.title == "字段说明":
+        for sheet in workbook.worksheets:
+            if (mapping and sheet.title != mapping.sheet) or (not mapping and sheet.title == "字段说明"):
                 continue
+            header = mapping.header if mapping else 1
             data = sheet.iter_rows(
-                max_col=min(64, sheet.max_column or 64), max_row=MAX_LINES * 4 + 2, values_only=True
+                min_row=header,
+                max_col=min(64, sheet.max_column or 64),
+                max_row=header + MAX_LINES * 4 + 1,
+                values_only=True,
             )
-            headers = [re.sub(r"[（(].*?[）)]", "", cell(c)).lower() for c in next(data, [])]
-            for line_no, values in enumerate(data, 2):
-                if line_no > MAX_LINES * 4 + 1:
+            row_names = next(data, [])
+            headers = (
+                mapping.labels(len(row_names))
+                if mapping
+                else [re.sub(r"[（(].*?[）)]", "", cell(c)).lower() for c in row_names]
+            )
+            for line_no, values in enumerate(data, header + 1):
+                if line_no > MAX_LINES * 4 + header:
                     raise ValueError("工作表超过行数限制，请拆分文件")
                 row = dict(zip(headers, map(cell, values)))
 
@@ -168,6 +244,12 @@ def read_excel(blob: bytes, default_title="新会议"):
                 body = get("内容", "发言内容", "文本", "转写文本", "text", "content")
                 if not body:
                     continue
+                if mapping and mapping.group:
+                    group = get("meeting_id")
+                    if not group:
+                        raise ValueError(f"第 {line_no} 行缺少会议分组，请填写后再导入")
+                    key = "group:" + group
+                    meta[key] = dict(title=group[:120], date="", kind="其他", attendees="")
                 speaker = get("说话人", "发言人", "speaker")
                 ts = get("时间戳", "时间", "timestamp", "time")
                 order = get("行号", "序号", "sequence", "line_no")
@@ -187,7 +269,7 @@ def read_excel(blob: bytes, default_title="新会议"):
     finally:
         workbook.close()
     if not groups:
-        raise ValueError("工作簿中未找到转写。请使用「说话人」「时间戳」「内容」列。")
+        raise ValueError("工作簿中未找到转写。请检查「内容」列，或展开「手动选择 Excel 列」指定正文。")
     result = []
     for key, lines in groups.items():
         if any(r["source_order"] for r in lines):
@@ -214,13 +296,15 @@ def read_excel(blob: bytes, default_title="新会议"):
     return result
 
 
-def read_file(name, blob):
+def read_file(name, blob, mapping=None):
     if not blob or len(blob) > MAX_BYTES:
         raise ValueError("请选择非空且不大于 6 MB 的文件")
     path = Path(name)
+    if mapping is not None and path.suffix.lower() != ".xlsx":
+        raise ValueError("手动选列仅支持 XLSX 工作簿")
     if path.suffix.lower() == ".xlsx":
         try:
-            return read_excel(blob, path.stem)
+            return read_excel(blob, path.stem, mapping)
         except ValueError:
             raise
         except Exception as exc:

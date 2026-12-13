@@ -31,6 +31,7 @@ from .dates import normalize
 from .notes import analyze_local
 from .schema import Source
 from .transcripts import parse_text, read_excel, serialize, structured
+from .usage import resolve_model
 from .validate import accepted, placeholder, risks, source_warnings, validated
 
 RULES = "2026.12.12.2"
@@ -51,6 +52,7 @@ meeting = Table(
     Column("text", Text),
     Column("audio", String),
     Column("engine", String),
+    Column("model_usage", JSON),
     Column("topics", JSON),
     Column("summary", Text),
     Column("start_time", String, nullable=False, server_default=""),
@@ -127,6 +129,8 @@ def fingerprint(source, rows):
         source.audio,
         [{k: v for k, v in row.items() if not k.startswith("source_")} for row in rows],
     ]
+    if source.model_id:
+        values.append({"model_id": source.model_id})
     if source.attendees or source.project:
         values.extend([source.attendees, source.project])
     # Preserve digests produced before clock times were supported.
@@ -183,6 +187,8 @@ class Database:
             c.exec_driver_sql("BEGIN IMMEDIATE")
             meta.create_all(c)
             columns = {col["name"] for col in inspect(c).get_columns("meetings")}
+            if "model_usage" not in columns:
+                c.exec_driver_sql("ALTER TABLE meetings ADD COLUMN model_usage JSON")
             for key in (
                 "start_time",
                 "end_time",
@@ -254,7 +260,13 @@ class Database:
                     )
                 )
             if family:
-                return c.scalar(select(meeting.c.id).where(meeting.c.family == family, LIVE))
+                current = c.execute(
+                    select(meeting.c.id, meeting.c.model_usage).where(meeting.c.family == family, LIVE)
+                ).first()
+                if current and source and source.model_id:
+                    if (current.model_usage or {}).get("requested_model") != source.model_id:
+                        return None
+                return current.id if current else None
 
     def schedule(self, plan):
         mid = uuid.uuid4().hex[:16]
@@ -333,6 +345,7 @@ class Database:
                         text=old["text"],
                         audio=old["audio"],
                         engine=old["engine"],
+                        model_id=(old["model_usage"] or {}).get("requested_model", ""),
                     )
                     digest = fingerprint(source, rows)
                     if any(
@@ -435,6 +448,8 @@ class Database:
 
     def create(self, source, stage=lambda _: None, sample=False):
         stage("parse")
+        if source.engine == "deepagents":
+            source = source.model_copy(update={"model_id": resolve_model(source.model_id)})
         rows = structured(source.rows) if source.rows else parse_text(source.text)
         if source.rows:
             source = source.model_copy(update={"text": serialize(rows)})
@@ -488,6 +503,7 @@ class Database:
                     **source.model_dump(
                         exclude={
                             "fresh",
+                            "model_id",
                             "schedule_id",
                             "schedule_version",
                             "revision_of",
@@ -496,6 +512,11 @@ class Database:
                         }
                     ),
                     rules=RULES,
+                    model_usage=(
+                        {"requested_model": source.model_id, "calls": draft._calls}
+                        if source.engine == "deepagents"
+                        else None
+                    ),
                     sample=int(sample),
                     summary=data["summary"],
                     topics=data["topics"],
@@ -545,7 +566,7 @@ class Database:
                 if source.audio:
                     retain(source.audio)
         except IntegrityError:
-            if not source.schedule_id and (existing := self.by_digest(digest)):
+            if not source.schedule_id and (existing := self.by_digest(digest, source, rows)):
                 return dict(id=existing, existing=True)
             raise
         return dict(id=mid, existing=False)

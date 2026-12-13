@@ -2,12 +2,14 @@
 
 import json
 import os
+from contextlib import contextmanager
 
 from .schema import Extraction
+from .usage import CallRecorder, model_options, resolve_model
 
 
 def configured():
-    return bool(os.getenv("OPENAI_API_KEY") and os.getenv("LLM_MODEL"))
+    return bool(model_options())
 
 
 ROLES = {
@@ -45,25 +47,54 @@ def build_agent(model, payload):
     )
 
 
+@contextmanager
+def model_client(selected, recorder, *, timeout=50, retries=1):
+    from langchain_openai import ChatOpenAI
+    from openai import DefaultHttpxClient
+
+    # Use a private client so overlapping meetings never share response hooks.
+    with DefaultHttpxClient(
+        event_hooks={"response": [recorder.record]},
+        proxy=os.getenv("OPENAI_PROXY") or None,
+        timeout=timeout,
+    ) as client:
+        yield ChatOpenAI(
+            model=selected,
+            api_key=os.environ["OPENAI_API_KEY"],
+            base_url=os.getenv("OPENAI_BASE_URL") or None,
+            timeout=timeout,
+            max_retries=retries,
+            http_client=client,
+            openai_proxy="",
+            cache=False,
+            disable_streaming=True,
+            streaming=False,
+        )
+
+
 def analyze_model(source, rows, stage):
     if not configured():
         raise ValueError("未配置模型，请选择本地分析")
-    from langchain_openai import ChatOpenAI
 
     payload = json.dumps(
         dict(title=source.title, date=source.date, timezone="Asia/Shanghai", rows=rows), ensure_ascii=False
     )
     stage("agents")
-    model = ChatOpenAI(
-        model=os.environ["LLM_MODEL"],
-        api_key=os.environ["OPENAI_API_KEY"],
-        base_url=os.getenv("OPENAI_BASE_URL") or None,
-        timeout=50,
-        max_retries=1,
-    )
-    agent = build_agent(model, payload)
-    result = agent.invoke(
-        {"messages": [{"role": "user", "content": "分析以下会议数据。\n" + payload}]},
-        config={"recursion_limit": 32},
-    )
-    return Extraction.model_validate(result["structured_response"])
+    selected = resolve_model(source.model_id)
+    api_key = os.environ["OPENAI_API_KEY"]
+    recorder = CallRecorder()
+    try:
+        with model_client(selected, recorder) as model:
+            agent = build_agent(model, payload)
+            result = agent.invoke(
+                {"messages": [{"role": "user", "content": "分析以下会议数据。\n" + payload}]},
+                config={"recursion_limit": 32},
+            )
+            extraction = Extraction.model_validate(result["structured_response"])
+            if api_key in extraction.model_dump_json():
+                raise ValueError("服务响应包含敏感信息")
+    except Exception:
+        # Provider exceptions can contain raw headers, URLs or a partial API key.
+        raise ValueError("模型分析失败，请核对模型权限、服务连接和结构化输出支持") from None
+    extraction._calls = recorder.calls
+    return extraction

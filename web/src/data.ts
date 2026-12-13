@@ -55,6 +55,14 @@ export type ImportData = {
   start_time?: string
   end_time?: string
 }
+export type ModelCall = {
+  model: string | null
+  request_id: string | null
+  input_tokens: number | null
+  output_tokens: number | null
+  total_tokens: number | null
+  status: number
+}
 export type Meeting = Omit<ImportData, 'text'> & {
   id: string
   planned: boolean
@@ -66,6 +74,7 @@ export type Meeting = Omit<ImportData, 'text'> & {
   end_time: string
   audio: string
   engine: string
+  model_usage?: { requested_model: string; calls: ModelCall[] } | null
   summary: string
   topics: { title: string; summary: string; evidence: string[] }[]
   actions: Task[]
@@ -83,7 +92,9 @@ export type Trashed = Pick<
   Meeting,
   'id' | 'title' | 'date' | 'start_time' | 'end_time' | 'version' | 'kind'
 > & { deleted_at: string }
-export type Health = { audio: boolean; text_only?: boolean; sample_audio?: boolean; deepagents: boolean; rules?: string }
+export type Health = { audio: boolean; text_only?: boolean; sample_audio?: boolean; deepagents: boolean; models?: string[]; rules?: string }
+export const restartNotice =
+  '当前服务版本较旧。请重新运行「用GPT启动.command」，在新页面选择模型并记录用量。'
 export type Stage = { stage: string; percent?: number; row?: Turn; message?: string; result?: unknown }
 export type Modal =
   | {

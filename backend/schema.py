@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator, model_validator
 
 DecisionState = Literal["decided", "under_discussion", "proposed", "rejected", "superseded"]
 TaskState = Literal["review", "todo", "doing", "done"]
@@ -77,6 +77,7 @@ class Source(MeetingInfo):
     fresh: bool = False
     audio: str = Field(default="", pattern=r"^(?:[0-9a-f]{32})?$")
     engine: Literal["local", "deepagents"] = "local"
+    model_id: str = Field(default="", max_length=128)
 
     schedule_id: str = Field(default="", pattern=r"^(?:[0-9a-f]{16})?$")
     schedule_version: int | None = Field(default=None, ge=1)
@@ -86,6 +87,8 @@ class Source(MeetingInfo):
 
     @model_validator(mode="after")
     def completing(self):
+        if self.model_id and self.engine != "deepagents":
+            raise ValueError("仅在使用模型分析时指定模型")
         if self.revision_of and (self.schedule_id or self.revision_version is None):
             raise ValueError("请指定需要校订的会议版本")
         if self.schedule_id and (not self.schedule_version or not self.start_time):
@@ -120,6 +123,8 @@ class Extraction(Record):
     topics: list[Topic] = Field(min_length=1)
     decisions: list[Decision]
     actions: list[Action]
+    # Transport metadata is never part of the model's structured output schema.
+    _calls: list[dict] = PrivateAttr(default_factory=list)
 
 
 class EditFact(Record):

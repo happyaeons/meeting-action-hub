@@ -32,6 +32,7 @@ import {
   unique,
   useSave,
   useHealth,
+  restartNotice,
   type Show,
   type Modal,
   type Meeting,
@@ -448,11 +449,11 @@ function Info({ help }: { help: boolean }) {
   return help ? (
     <div className="tips">
       <h3>01　导入会议</h3>
-      <p>拖入录音进行本地转写，或粘贴带说话人和时间戳的文字。上传含多场会议的工作簿后可选择其中一场。</p>
+      <p>拖入录音进行本地转写，或粘贴带说话人和时间戳的文字。上传多场会议的工作簿后可单选或批量导入。</p>
       <h3>02　校对原话</h3>
       <p>点击时间戳回听，核对姓名、数字和日期。自行填写会议发生日期，系统据此换算相对时间。</p>
       <h3>03　落实行动</h3>
-      <p>点待办修改负责人和截止日期。用看板跟进进度，在会议详情页导出已保存的 Markdown。</p>
+      <p>点待办修改负责人和截止日期。用看板跟进进度，在会议详情页导出 Markdown 纪要或待办 CSV。</p>
       <h3>04　管理会议</h3>
       <p>
         从会议排期提前安排会议，结束后补录音或文字。用图钉置顶。更多操作中可以改期或删除，删除后可从会议纪要页的回收站恢复。
@@ -477,7 +478,9 @@ function Info({ help }: { help: boolean }) {
       <p>
         本地分析按关键词和上下文识别中文会议，可能漏提或误判。
         {data?.deepagents
-          ? '新建会议可选择 DeepAgents。'
+          ? data.models?.length
+            ? `DeepAgents 默认请求 ${data.models[0]}。可在新建和校订时换模型，生成后在会议详情查看实际模型和用量。`
+            : restartNotice
           : '如需 DeepAgents，请在后端配置 LLM_MODEL 与 OPENAI_API_KEY 后重启。'}
       </p>
     </div>

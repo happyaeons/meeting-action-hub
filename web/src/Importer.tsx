@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   AudioLines,
@@ -22,6 +22,7 @@ import { toast } from 'sonner'
 import { Button } from './components/ui/button'
 import { AudioPlayer, TurnList } from './Player'
 import { formats } from './Pages'
+import { WorkbookColumns, type Mapping } from './WorkbookColumns'
 import {
   API,
   form,
@@ -31,6 +32,7 @@ import {
   kinds,
   names,
   message,
+  restartNotice,
   type Health,
   type Turn,
   type Stage,
@@ -94,11 +96,17 @@ export function Importer({
 }) {
   const [params] = useSearchParams()
   const [appointment] = useState(plan)
-  const [revision, revise] = useState(saved)
+  // The target belongs to this editing session, not to a particular file or input tab.
+  const [revision] = useState(saved)
+  const target = appointment ?? revision
   const [fresh, rerun] = useState(false)
   const [sample, demo] = useState(false)
   const [mode, choose] = useState<'audio' | 'text' | 'file'>(
-    params.get('input') === 'text' ? 'text' : health.text_only || (params.get('input') === 'file' && !initial) ? 'file' : 'audio',
+    params.get('input') === 'text'
+      ? 'text'
+      : health.text_only || (params.get('input') === 'file' && !initial)
+        ? 'file'
+        : 'audio',
   )
   const [title, name] = useState(appointment?.title || ''),
     [project, setProject] = useState(appointment?.project || saved?.project || ''),
@@ -122,11 +130,24 @@ export function Importer({
     [fileName, setFileName] = useState('')
   const [data, sheets] = useState<ImportData[]>([]),
     [index, setIndex] = useState(0)
+  const [workbook, setWorkbook] = useState<File | null>(null)
+  const [excluded, setExcluded] = useState<number[]>([])
+  const [batchResults, setBatchResults] = useState<{ title: string; status: string; id?: string }[]>([])
+  const [batching, setBatching] = useState(false)
   const [busy, setBusy] = useState<Stage | null>(null),
     [error, setError] = useState(''),
     [previewError, warn] = useState('')
-  const [drag, hover] = useState(false),
-    [engine, setEngine] = useState('local')
+  const [drag, hover] = useState(false)
+  const models = health.models ?? []
+  const preset = useLocation().state?.analysisModel
+  const [engine, setEngine] = useState(revision && preset ? 'deepagents' : 'local')
+  const [modelId, setModel] = useState<string>(() => {
+    if (revision && preset) return preset
+    const previous = revision?.model_usage?.requested_model
+    return previous && models.includes(previous) ? previous : (models[0] ?? '')
+  })
+  const modelReady = engine === 'local' || models.includes(modelId)
+  const analysis = { engine, model_id: engine === 'deepagents' ? modelId : undefined }
   const navigate = useNavigate(),
     qc = useQueryClient()
   const player = useRef<HTMLAudioElement>(null),
@@ -145,7 +166,6 @@ export function Importer({
     kind,
     startTime,
     endTime,
-    revision,
     fresh,
     sample,
     audio,
@@ -255,7 +275,6 @@ export function Importer({
     }
   }, [initial])
   function reset() {
-    revise(undefined)
     setAudio('')
     setTime(0)
     rerun(false)
@@ -282,14 +301,13 @@ export function Importer({
     restore(drafts.current[next])
   }
   function restore(d?: ReturnType<typeof snapshot>) {
-    name(d?.title ?? appointment?.title ?? '')
-    day(d?.date ?? appointment?.date ?? '')
-    type(d?.kind ?? appointment?.kind ?? '其他')
-    setProject(d?.project ?? appointment?.project ?? '')
-    setStartTime(d?.startTime ?? appointment?.start_time ?? '')
-    setEndTime(d?.endTime ?? appointment?.end_time ?? '')
+    name(d?.title ?? target?.title ?? '')
+    day(d?.date ?? target?.date ?? '')
+    type(d?.kind ?? target?.kind ?? '其他')
+    setProject(d?.project ?? target?.project ?? '')
+    setStartTime(d?.startTime ?? target?.start_time ?? '')
+    setEndTime(d?.endTime ?? target?.end_time ?? '')
     write(d?.text || '')
-    revise(d?.revision)
     setRows(d?.rows || [])
     count(d?.speakers || 0)
     setAudio(d?.audio || '')
@@ -317,22 +335,17 @@ export function Importer({
   function useSheet(d: ImportData, i: number, initialLoad = false) {
     if (!initialLoad)
       sheets(
-        data.map((sheet, j) =>
-          j === index
-            ? { ...sheet, rows, title, date, kind, start_time: startTime, end_time: endTime, project }
-            : sheet,
-        ),
+        data.map((sheet, j) => {
+          if (j !== index) return sheet
+          if (target) return { ...sheet, rows }
+          return { ...sheet, rows, title, date, kind, start_time: startTime, end_time: endTime, project }
+        }),
       )
     setIndex(i)
-    setProject(d.project ?? appointment?.project ?? '')
-    setStartTime(d.start_time ?? appointment?.start_time ?? '')
-    setEndTime(d.end_time ?? appointment?.end_time ?? '')
-    if (appointment) {
-      name(d.start_time !== undefined ? d.title : appointment.title)
-      day(d.start_time !== undefined ? d.date : appointment.date)
-      type(d.start_time !== undefined ? d.kind : appointment.kind)
-    }
-    if (!appointment) {
+    if (!target) {
+      setProject(d.project ?? '')
+      setStartTime(d.start_time ?? '')
+      setEndTime(d.end_time ?? '')
       name(d.title)
       day(d.date)
       type(d.kind)
@@ -345,7 +358,9 @@ export function Importer({
       const controller = new AbortController()
       pending.current = controller
       setBusy({ stage: 'upload' })
-      const r = await fetch(API + (offerAudio ? '/sample.mp3' : '/sample.xlsx'), { signal: controller.signal })
+      const r = await fetch(API + (offerAudio ? '/sample.mp3' : '/sample.xlsx'), {
+        signal: controller.signal,
+      })
       if (!r.ok) throw Error('示例文件暂不可用')
       const file = new File([await r.blob()], offerAudio ? '双人会议_合成示例.mp3' : 'demo.xlsx')
       setBusy(null)
@@ -355,7 +370,7 @@ export function Importer({
       setError(message(e))
     }
   }
-  async function load(file: File, example = false) {
+  async function load(file: File, example = false, mapping?: Mapping) {
     if (busy) return
     const transcript = /\.(txt|md|xlsx)$/i.test(file.name)
     if (!transcript && !formats.split(',').some((x) => file.name.toLowerCase().endsWith(x))) {
@@ -377,6 +392,7 @@ export function Importer({
       setBusy(null)
       return
     }
+    if (transcript) setWorkbook(/\.xlsx$/i.test(file.name) ? file : null)
     if (next !== mode) drafts.current[mode] = snapshot()
     const controller = new AbortController()
     pending.current = controller
@@ -386,7 +402,7 @@ export function Importer({
     setFileName(file.name)
     const initTitle = file.name.replace(/\.[^.]+$/, '')
     if (!transcript) {
-      if (appointment)
+      if (target)
         restore({
           ...snapshot(),
           rows: [],
@@ -396,12 +412,12 @@ export function Importer({
           renames: {},
           audio: '',
           fileName: file.name,
-          title: appointment.title,
-          date: appointment.date,
-          kind: appointment.kind,
-          startTime: appointment.start_time,
-          endTime: appointment.end_time,
-          project: appointment.project,
+          title: target.title,
+          date: target.date,
+          kind: target.kind,
+          startTime: target.start_time,
+          endTime: target.end_time,
+          project: target.project,
         })
       else if (example) {
         demo(true)
@@ -427,7 +443,9 @@ export function Importer({
     setBusy({ stage: 'upload', percent: 1 })
     try {
       if (transcript) {
-        const list = await request<ImportData[]>('/import', { ...form(file), signal: controller.signal })
+        const upload = form(file)
+        if (mapping) upload.body.append('mapping', JSON.stringify(mapping))
+        const list = await request<ImportData[]>('/import', { ...upload, signal: controller.signal })
         setExcluded([])
         setBatchResults([])
         sheets(list)
@@ -512,7 +530,7 @@ export function Importer({
             end_time: endTime,
             schedule_id: appointment?.id,
             schedule_version: appointment?.version,
-            engine,
+            ...analysis,
             fresh,
             text: mode === 'text' ? text : serialize(finalRows),
             attendees: appointment?.attendees || revision?.attendees || data[index]?.attendees || '',
@@ -531,28 +549,39 @@ export function Importer({
       setBusy(null)
     }
   }
-  const [excluded, setExcluded] = useState<number[]>([])
-  const [batchResults, setBatchResults] = useState<{ title: string; status: string; id?: string }[]>([])
-  const canBatch = mode === 'file' && data.length > 1 && !appointment && !revision
+  const canBatch = mode === 'file' && data.length > 1 && !target
   const batchSize = data.length - excluded.length
+  const sheetTitle = (i: number) =>
+    (i === index && !target ? title : data[i].title).trim() || `第 ${i + 1} 场会议`
 
   async function generateBatch() {
     const controller = new AbortController()
     pending.current = controller
     setError('')
     setBatchResults([])
+    setBatching(true)
     setBusy({ stage: 'parse' })
     try {
       for (const [i, draft] of data.entries()) {
         if (controller.signal.aborted) break
         if (excluded.includes(i)) continue
-        const meeting = i === index
-          ? { ...draft, title, date, kind, project, start_time: startTime, end_time: endTime, rows: withNames() }
-          : draft
-        const finalRows = meeting.rows.map(r => ({ ...r, text: r.text.replace(/[\r\n]+/g, ' ') }))
+        const meeting =
+          i === index
+            ? {
+                ...draft,
+                title,
+                date,
+                kind,
+                project,
+                start_time: startTime,
+                end_time: endTime,
+                rows: withNames(),
+              }
+            : draft
+        const finalRows = meeting.rows.map((r) => ({ ...r, text: r.text.replace(/[\r\n]+/g, ' ') }))
         try {
-          if (!meeting.title.trim() || finalRows.some(r => !r.text.trim()))
-            throw new Error('请补齐标题和空白发言')
+          if (!meeting.title.trim()) throw new Error('请填写会议标题')
+          if (finalRows.some((r) => !r.text.trim())) throw new Error('请补充空白发言')
           const result = await stream<{ id: string; existing: boolean }>(
             '/meetings',
             {
@@ -566,29 +595,34 @@ export function Importer({
                 end_time: meeting.end_time,
                 rows: finalRows,
                 text: serialize(finalRows),
-                engine,
+                ...analysis,
               }),
               signal: controller.signal,
             },
             setBusy,
           )
-          setBatchResults(previous => [...previous, {
-            title: meeting.title,
-            status: result.existing ? '已存在' : '已生成',
-            id: result.id,
-          }])
+          setBatchResults((previous) => [
+            ...previous,
+            {
+              title: meeting.title,
+              status: result.existing ? '已存在' : '已生成',
+              id: result.id,
+            },
+          ])
         } catch (e) {
           if (controller.signal.aborted) break
-          setBatchResults(previous => [...previous, { title: meeting.title, status: message(e) }])
+          setBatchResults((previous) => [...previous, { title: sheetTitle(i), status: message(e) }])
         }
       }
     } finally {
       await qc.invalidateQueries({ queryKey: ['meetings'] })
+      setBatching(false)
       setBusy(null)
     }
   }
   const canGenerate =
     !busy &&
+    modelReady &&
     !overLimit &&
     !invalidTime &&
     !!rows.length &&
@@ -625,10 +659,12 @@ export function Importer({
       <div className="import-grid">
         <section className="panel import-body">
           <div className="tabs">
-            {!health.text_only && <button disabled={!!busy} className={isAudio ? 'selected' : ''} onClick={() => swap('audio')}>
-              <AudioLines />
-              会议录音
-            </button>}
+            {!health.text_only && (
+              <button disabled={!!busy} className={isAudio ? 'selected' : ''} onClick={() => swap('audio')}>
+                <AudioLines />
+                会议录音
+              </button>
+            )}
             <button
               disabled={!!busy}
               className={mode === 'text' ? 'selected' : ''}
@@ -701,7 +737,7 @@ export function Importer({
                     <p>
                       {isAudio
                         ? '支持 MP3、M4A、WAV、MP4、FLAC 等，最大 256 MB，最长 2 小时'
-                        : '支持 TXT、MD 和 XLSX，最大 6 MB'}
+                        : '支持 TXT、MD 和 XLSX 会议记录，最大 6 MB'}
                     </p>
                     <span className="btn primary regular">
                       <UploadCloud />
@@ -744,27 +780,84 @@ export function Importer({
                     <span className="muted">已知人数时，可先指定再上传。</span>
                   </div>
                 )}
-                {!appointment && !rows.length && !busy && (
+                {!target && !rows.length && !busy && (
                   <button type="button" className="demo" onClick={loadDemo}>
                     {offerAudio ? <AudioLines /> : <FileText />}
-                    {offerAudio ? '试用双人合成录音' : '试用合成示例工作簿'}
+                    {offerAudio ? '试用 20 秒双人合成录音' : '试用合成示例工作簿'}
                     <ChevronRight />
                   </button>
                 )}
+                {mode === 'file' && workbook && (
+                  <WorkbookColumns
+                    file={workbook}
+                    busy={!!busy}
+                    apply={(mapping) => void load(workbook, false, mapping)}
+                  />
+                )}
                 {canBatch && (
-                  <fieldset className="field" disabled={!!busy}>
-                    <legend>选择要批量导入的会议（{batchSize} / {data.length}）</legend>
-                    <Button type="button" variant="ghost" size="sm" onClick={() => setExcluded(batchSize ? data.map((_, i) => i) : [])}>
-                      {batchSize ? '取消全选' : '全选'}
-                    </Button>
-                    {data.map((d, i) => (
-                      <label className="fresh" key={i}>
-                        <input type="checkbox" checked={!excluded.includes(i)} onChange={event =>
-                          setExcluded(previous => event.target.checked ? previous.filter(j => j !== i) : [...previous, i])
-                        } />
-                        {i === index ? title : d.title}
-                      </label>
-                    ))}
+                  <fieldset className="batch-picker" disabled={!!busy}>
+                    <legend className="sr-only">选择要批量导入的会议</legend>
+                    <div className="batch-heading">
+                      <strong>
+                        已选 {batchSize} / {data.length} 场会议
+                      </strong>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setExcluded(batchSize ? data.map((_, i) => i) : [])}
+                      >
+                        {batchSize ? '取消全选' : '全选'}
+                      </Button>
+                    </div>
+                    <div className="batch-list">
+                      {data.map((d, i) => (
+                        <label className="fresh" key={i}>
+                          <input
+                            type="checkbox"
+                            checked={!excluded.includes(i)}
+                            onChange={(event) => {
+                              const checked = event.target.checked
+                              setExcluded((previous) =>
+                                checked ? previous.filter((j) => j !== i) : [...previous, i],
+                              )
+                            }}
+                          />
+                          <span>{sheetTitle(i)}</span>
+                          <small>{(i === index ? date : d.date) || '日期未填'}</small>
+                        </label>
+                      ))}
+                    </div>
+                    <div className="batch-actions">
+                      <small>
+                        {engine === 'local'
+                          ? '本机处理，重复会议沿用已有纪要。'
+                          : `所选会议的标题、日期和发言将发送给 ${modelId}，每场单独计量。`}
+                      </small>
+                      <Button
+                        type="button"
+                        disabled={!!busy || !batchSize || !modelReady}
+                        onClick={() => void generateBatch()}
+                      >
+                        {batching
+                          ? `批量导入 · 已处理 ${batchResults.length} / ${batchSize}`
+                          : `批量导入并生成（${batchSize}）`}
+                      </Button>
+                    </div>
+                    {!!batchResults.length && (
+                      <ul className="batch-results" aria-label="批量导入结果" aria-live="polite">
+                        {batchResults.map((result, i) => (
+                          <li key={i}>
+                            {result.id ? (
+                              <Link to={'/meetings/' + result.id}>{result.title}</Link>
+                            ) : (
+                              <span>{result.title}</span>
+                            )}
+                            <span className={result.id ? 'muted' : 'batch-error'}>{result.status}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </fieldset>
                 )}
                 {data.length > 1 && (
@@ -777,7 +870,7 @@ export function Importer({
                     >
                       {data.map((d, i) => (
                         <option key={i} value={i}>
-                          {d.title}　{d.date}
+                          {sheetTitle(i)}　{i === index && !target ? date : d.date}
                         </option>
                       ))}
                     </select>
@@ -971,19 +1064,37 @@ export function Importer({
                 placeholder="便于关联同一项目的会议"
               />
             </label>
-            {health.deepagents && (
+            {(health.deepagents || engine === 'deepagents') && (
               <label className="field">
                 分析方式
                 <select value={engine} onChange={(e) => setEngine(e.target.value)}>
                   <option value="local">本地规则</option>
-                  <option value="deepagents">DeepAgents 模型</option>
+                  <option value="deepagents" disabled={!models.length}>
+                    DeepAgents 模型
+                  </option>
+                </select>
+              </label>
+            )}
+            {health.deepagents && !health.models && <p className="error-line">{restartNotice}</p>}
+            {engine === 'deepagents' && (
+              <label className="field">
+                分析模型
+                <select value={modelReady ? modelId : ''} onChange={(e) => setModel(e.target.value)}>
+                  {!modelReady && (
+                    <option value="" disabled>
+                      模型不可用，请重新选择
+                    </option>
+                  )}
+                  {models.map((model) => (
+                    <option key={model}>{model}</option>
+                  ))}
                 </select>
               </label>
             )}
             {!revision && !appointment && (!isAudio || !!audio) && !!rows.length && (
               <label className="fresh">
                 <input type="checkbox" checked={fresh} onChange={(e) => rerun(e.target.checked)} />
-                作为另一场独立会议导入，分别计入看板
+                {canBatch ? '单场生成时另存为独立会议' : '作为另一场独立会议导入，分别计入看板'}
               </label>
             )}
           </fieldset>
@@ -991,23 +1102,22 @@ export function Importer({
             <ShieldCheck />
             {engine === 'local'
               ? '音频和文字仅在本机处理。'
-              : '将向已配置的模型发送标题、日期、时区和逐行发言（含姓名、时间和来源行号）。录音保留在本机。'}
+              : '将发送标题、日期、时区和逐行发言（含姓名、时间和来源行号）。录音保留在本机。多次请求可能产生费用。'}
           </div>
-          {canBatch && (
-            <>
-              <Button disabled={!!busy || !batchSize} className="w-full" onClick={() => void generateBatch()}>
-                {busy ? `批量导入 · 已处理 ${batchResults.length} / ${batchSize}` : `批量导入并生成（${batchSize}）`}
-              </Button>
-              {!!batchResults.length && <ul aria-label="批量导入结果" aria-live="polite">
-                {batchResults.map((result, i) => <li key={i}>
-                  {result.id ? <Link to={'/meetings/' + result.id}>{result.title}</Link> : result.title} · {result.status}
-                </li>)}
-              </ul>}
-            </>
-          )}
-          <Button disabled={!canGenerate} onClick={generate} className="w-full">
+          <Button
+            disabled={!canGenerate}
+            variant={canBatch ? 'secondary' : 'default'}
+            onClick={generate}
+            className="w-full"
+          >
             <WandSparkles />
-            {busy ? progress[busy.stage] : revision ? '重新提取并保存新版' : canBatch ? '仅生成当前会议' : '生成会议纪要'}
+            {busy && !batching
+              ? progress[busy.stage]
+              : revision
+                ? '重新提取并保存新版'
+                : canBatch
+                  ? '仅生成当前会议'
+                  : '生成会议纪要'}
           </Button>
           <Button asChild variant="ghost" className="w-full">
             <Link

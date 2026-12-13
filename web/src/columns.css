@@ -1,0 +1,31 @@
+.excel-map {
+  margin-block: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.excel-map summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.excel-map p {
+  margin-top: 10px;
+}
+.excel-map fieldset {
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  margin-block: 14px;
+  padding: 0;
+  border: 0;
+}
+.excel-map :is(.field, select, input) {
+  min-width: 0;
+  max-width: 100%;
+}
+.excel-map [role="alert"] {
+  color: var(--red, #983529);
+  margin-bottom: 10px;
+}

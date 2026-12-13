@@ -53,12 +53,12 @@
 .recent-link svg.pinned,
 .title-pin,
 .entry-main svg {
-  color: var(--purple);
-  fill: #e5dfff;
+  color: var(--primary);
+  fill: var(--lavender);
 }
 .meeting-controls .pinned,
 .meeting-controls [data-state='open'] {
-  color: var(--purple);
+  color: var(--primary);
   background: var(--tint);
 }
 .meeting-controls .tool svg {
@@ -80,11 +80,11 @@
 .meeting-menu {
   min-width: 184px;
   padding: 6px;
-  background: white;
+  background: var(--paper);
   border: 1px solid var(--line);
   box-shadow:
-    0 10px 32px #2322461c,
-    0 1px 6px #2322460d;
+    0 10px 32px #221f181c,
+    0 1px 6px #221f180d;
   border-radius: 12px;
   z-index: 32;
 }
@@ -106,23 +106,23 @@
   margin: 4px;
 }
 .meeting-menu [data-highlighted] {
-  background: var(--tint);
-  color: var(--dark);
+  background: var(--surface);
+  color: var(--ink);
 }
 .meeting-menu .danger-ink,
 .btn.danger-ink {
-  color: #bb413e;
+  color: var(--danger);
 }
 .meeting-menu .danger-ink[data-highlighted],
 .btn.danger-ink:hover {
-  background: #fff1ef;
-  color: #ad3935;
+  background: var(--rose);
+  color: var(--danger);
 }
 .btn.primary.danger-button {
-  background: #c4403d;
+  background: var(--danger);
 }
 .btn.primary.danger-button:hover {
-  background: #af3130;
+  background: #771e42;
 }
 .dialog.remove {
   max-width: 430px;
@@ -167,7 +167,7 @@
 }
 .meeting-switch {
   gap: 4px;
-  background: #f4f5fa;
+  background: var(--surface);
   padding: 4px;
   border-radius: 10px;
 }
@@ -175,7 +175,7 @@
   font-size: 13.5px;
   border-radius: 7px;
   padding: 6px 13px;
-  color: #656780;
+  color: var(--muted);
   gap: 6px;
   font-weight: 530;
 }
@@ -184,16 +184,16 @@
   height: 15px;
 }
 .meeting-switch button[aria-pressed='true'] {
-  background: white;
-  box-shadow: 0 1px 5px #22234715;
-  color: var(--purple);
+  background: var(--paper);
+  box-shadow: 0 1px 5px #221f1815;
+  color: var(--text);
   font-weight: 630;
 }
 .pending-minutes,
 .schedule-link,
 .agenda-go,
 .plan-date {
-  color: var(--dark);
+  color: var(--link);
   font-weight: 570;
 }
 .schedule-link,
@@ -201,7 +201,7 @@
 .agenda-title button,
 .month-nav .today-btn {
   font-size: 13px;
-  color: var(--purple);
+  color: var(--link);
   font-weight: 530;
   gap: 5px;
 }
@@ -220,10 +220,10 @@
 }
 .upcoming-strip {
   padding: 14px 22px;
-  border: 1px solid #e0def9;
-  background: #f3f2ff;
+  border: 1px solid var(--sky);
+  background: var(--sky);
   border-radius: 12px;
-  color: var(--dark);
+  color: var(--sky-ink);
   font-size: 13px;
   flex-wrap: wrap;
 }
@@ -261,7 +261,7 @@
   border-top: 1px solid var(--hair);
   margin-top: 12px;
   padding-top: 12px;
-  color: var(--dark);
+  color: var(--link);
 }
 .month-card {
   padding: 20px;
@@ -291,7 +291,7 @@
 .month-days small {
   font-size: 12.5px;
   padding: 0 0 6px;
-  color: #7c7d98;
+  color: var(--muted);
 }
 .month-days button {
   display: grid;
@@ -307,21 +307,21 @@
   text-align: center;
 }
 .month-days .outside {
-  color: #b6b7c8;
+  color: var(--icon);
 }
 .month-days .today,
 .month-days button:hover {
-  color: var(--dark);
-  background: #f2f0ff;
+  color: var(--primary-hover);
+  background: var(--tint);
 }
 .month-days .today {
   font-weight: 760;
-  box-shadow: inset 0 0 0 1px #c9c2ff;
+  box-shadow: inset 0 0 0 1px var(--lavender);
 }
 .month-days .picked,
 .month-days .picked:hover {
-  background: var(--purple);
-  color: white;
+  background: var(--primary);
+  color: var(--paper);
   box-shadow: none;
 }
 .month-days i {
@@ -336,21 +336,21 @@
   border-radius: 100%;
   width: 5px;
   height: 5px;
-  background: #7867ef;
+  background: var(--primary);
 }
 .month-days .recorded,
 .month-key .recorded {
-  background: #25ad8b;
+  background: var(--success);
 }
 .month-days .picked b {
-  background: white;
+  background: var(--paper);
 }
 .month-key {
   display: flex;
   justify-content: center;
   font-size: 12px;
   gap: 20px;
-  color: #72768d;
+  color: var(--muted);
   margin-top: 16px;
   padding-top: 15px;
   border-top: 1px solid var(--hair);
@@ -363,9 +363,9 @@
 }
 .next-meeting {
   min-width: 0;
-  background: linear-gradient(112deg, #f2f0ff, #eceaff);
-  border: 1px solid #e0dcfd;
-  color: var(--purple);
+  background: var(--sky);
+  border: 1px solid var(--sky);
+  color: var(--sky-ink);
   border-radius: 15px;
   padding: 18px 21px;
 }
@@ -400,9 +400,9 @@
 }
 .agenda-title small {
   display: inline-block;
-  background: #f0eefc;
+  background: var(--tint);
   font-weight: 630;
-  color: var(--purple);
+  color: var(--primary);
   font-size: 12px;
   padding: 1px 8px;
   border-radius: 7px;
@@ -413,12 +413,12 @@
   font-size: 13px;
   font-weight: 600;
   padding: 7px 24px;
-  background: #f7f8fc;
-  color: #5a5f7c;
+  background: var(--surface);
+  color: var(--ink);
 }
 .day-caption b {
   font-size: 11.5px;
-  color: var(--purple);
+  color: var(--primary);
   background: var(--tint);
   padding: 1px 6px;
   border-radius: 5px;
@@ -427,14 +427,14 @@
   margin-left: auto;
   display: grid;
   place-items: center;
-  color: #8384a2;
+  color: var(--icon);
   width: 30px;
   height: 27px;
   border-radius: 5px;
 }
 .day-caption button:hover {
   background: var(--tint);
-  color: var(--purple);
+  color: var(--primary);
 }
 .day-caption button svg {
   width: 16px;
@@ -465,17 +465,17 @@
 .entry-main {
   flex: 1;
   min-width: 0;
-  border-left: 3px solid #50c4a4;
+  border-left: 3px solid var(--success);
   padding-left: 16px;
 }
 .entry-main.planned {
-  border-color: #8573f4;
+  border-color: var(--primary);
 }
 .entry-main h3 {
   margin-bottom: 4px;
 }
 .entry-main:hover h3 {
-  color: var(--purple);
+  color: var(--link);
 }
 .entry-main svg {
   margin-left: 7px;
@@ -504,7 +504,7 @@
 .plan-import > svg {
   width: 40px;
   height: 40px;
-  color: var(--purple);
+  color: var(--primary);
   margin: 0 auto 20px;
 }
 .plan-import p {
@@ -658,13 +658,13 @@
 .follow-head button[aria-expanded='true'],
 .prep-grid button:hover {
   background: var(--tint);
-  color: var(--dark);
+  color: var(--primary-hover);
 }
 .follow-head button[aria-expanded='true'] svg:last-child {
   transform: rotate(180deg);
 }
 .follow-head a {
-  color: var(--dark);
+  color: var(--link);
   font-size: 12px;
   margin-left: auto;
   padding: 6px 10px;
@@ -708,13 +708,13 @@
 }
 .decision-cap {
   padding: 12px 22px;
-  background: #fafafe;
+  background: var(--quiet);
   border-bottom: 1px solid var(--hair);
   color: var(--muted);
 }
 .prep-grid h3 span,
 .version-line strong {
-  color: var(--purple);
+  color: var(--primary);
   margin-left: 4px;
 }
 .prep-grid button {
@@ -730,7 +730,7 @@
 }
 .prep-grid svg {
   display: inline;
-  color: var(--purple);
+  color: var(--link);
 }
 .prep-grid small,
 .version-line small {
@@ -791,5 +791,5 @@
   align-items: center;
 }
 .dialog .fresh input {
-  accent-color: var(--purple);
+  accent-color: var(--primary);
 }

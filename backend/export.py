@@ -1,4 +1,6 @@
+import csv
 import html
+import io
 
 from .schema import DECISIONS, STATUSES
 
@@ -8,6 +10,43 @@ def safe(value):
     for char in ("\\", "|", "[", "]", "*", "_", "`"):
         text = text.replace(char, "\\" + char)
     return text
+
+
+def actions_csv(meeting):
+    """Current action items only. Leave meeting transcripts and API metadata out."""
+
+    def cell(value):
+        text = str(value or "")
+        if text.startswith(("\t", "\r", "\n")) or text.lstrip().startswith(
+            ("=", "+", "-", "@", "＝", "＋", "－", "＠")
+        ):
+            return "'" + text
+        return text
+
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(
+        ["事项", "负责人", "候选人", "截止日期", "原文时间", "状态", "人工核对", "说明", "待确认", "证据编号"]
+    )
+    for item in meeting["actions"]:
+        writer.writerow(
+            map(
+                cell,
+                [
+                    item["title"],
+                    item["owner"],
+                    item["candidate"],
+                    item["due"],
+                    item["raw"],
+                    STATUSES[item["status"]],
+                    "是" if item["reviewed"] else "否",
+                    item["note"],
+                    "、".join(item["risks"]),
+                    "、".join(item["evidence"]),
+                ],
+            )
+        )
+    return output.getvalue().encode("utf-8-sig")
 
 
 def markdown(m):

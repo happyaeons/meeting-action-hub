@@ -30,6 +30,7 @@ case "$provider" in
   1|'')
     OPENAI_BASE_URL='https://api.openai.com/v1'
     LLM_MODEL='gpt-5.4-mini'
+    print "接口　$OPENAI_BASE_URL　　默认模型　$LLM_MODEL"
     ;;
   2)
     read -r 'OPENAI_BASE_URL?输入服务商提供的 HTTPS Base URL（一般以 /v1 结尾）　'
@@ -37,11 +38,13 @@ case "$provider" in
       print '地址无效。请填写服务商给出的 HTTPS 接口根地址，地址中不要包含密钥。'
       exit 1
     fi
-    read -r 'LLM_MODEL?输入服务商支持的模型 ID　'
-    if [[ -z "$LLM_MODEL" || "$LLM_MODEL" == *[[:space:]]* ]]; then
-      print '请填写有效的模型 ID。'
+    read -r 'models?输入服务商支持的模型 ID，多个用英文逗号分隔，首项为默认模型　'
+    if [[ ! "$models" =~ '^[a-zA-Z0-9][a-zA-Z0-9_./:-]{0,127}(,[a-zA-Z0-9][a-zA-Z0-9_./:-]{0,127})*$' || "$models" == *://* ]]; then
+      print '请填写有效的模型 ID，用英文逗号分隔，不加空格。'
       exit 1
     fi
+    LLM_MODEL="${models%%,*}"
+    if [[ "$models" == *,* ]]; then export LLM_MODELS="$models"; fi
     print '请只使用该服务商签发的密钥。'
     ;;
   *)
@@ -50,7 +53,7 @@ case "$provider" in
     ;;
 esac
 
-print "接口　$OPENAI_BASE_URL　　模型　$LLM_MODEL"
+print '本次运行可在页面选择模型，具体可用性取决于账号权限。'
 read -rs 'OPENAI_API_KEY?在此粘贴 API Key（不显示字符），然后按回车　'
 print
 if [[ -z "$OPENAI_API_KEY" || "$OPENAI_API_KEY" == *[[:space:]]* ]]; then
@@ -58,6 +61,7 @@ if [[ -z "$OPENAI_API_KEY" || "$OPENAI_API_KEY" == *[[:space:]]* ]]; then
   exit 1
 fi
 export OPENAI_BASE_URL LLM_MODEL OPENAI_API_KEY
-print '请在新页面选择「新建会议 → 分析方式 → DeepAgents 模型」。'
+print '请在新页面选择「新建会议 → 分析方式 → DeepAgents 模型 → 分析模型」。'
+print '也可在已保存的会议详情中换模型。确认重新提取后会保存新版。'
 print '保持本窗口开启。按 Control + C 可结束本次服务。'
 exec ./run.command
