@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: meeting-action-hub-api
+    runtime: docker
+    plan: starter
+    healthCheckPath: /healthz
+    disk:
+      name: meeting-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: HUB_AUTH_USER
+        value: hub
+      - key: HUB_AUTH_PASSWORD
+        sync: false
+      - key: HUB_PUBLIC_ORIGIN
+        sync: false
+      - key: LLM_MODEL
+        value: deepseek-v4-flash
+      - key: OPENAI_BASE_URL
+        value: https://api.deepseek.com
+      - key: OPENAI_API_KEY
+        sync: false

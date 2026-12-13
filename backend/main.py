@@ -17,6 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import audio, speech
+from .access import HostedAccess
 from .agents import configured
 from .chat import ChatRequest, answer_meeting
 from .export import markdown
@@ -51,8 +52,18 @@ async def lifespan(app):
 
 
 app = FastAPI(title="会后行动台", lifespan=lifespan)
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver", "[::1]"])
+allowed_hosts = ["127.0.0.1", "localhost", "testserver", "[::1]"]
+allowed_hosts.extend(host.strip() for host in os.getenv("HUB_ALLOWED_HOSTS", "").split(",") if host.strip())
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
+if os.getenv("HUB_HOSTED") == "1":
+    app.add_middleware(
+        HostedAccess,
+        username=os.getenv("HUB_AUTH_USER", ""),
+        password=os.getenv("HUB_AUTH_PASSWORD", ""),
+        origin=os.getenv("HUB_PUBLIC_ORIGIN", ""),
+    )
 api = APIRouter(prefix="/api/v1")
+TEXT_ONLY = os.getenv("HUB_TEXT_ONLY") == "1"
 
 
 @app.exception_handler(RequestValidationError)
@@ -86,10 +97,16 @@ async def absent(request, exc):
     return JSONResponse({"detail": "没有找到这条记录"}, status_code=404)
 
 
+@app.get("/healthz", include_in_schema=False)
+def liveness():
+    return Response("ok", media_type="text/plain")
+
+
 @api.get("/health")
 def health():
     return dict(
-        audio=audio.ready(), sample_audio=DEMO_AUDIO.is_file(), deepagents=configured(), status="ok", rules=RULES
+        audio=not TEXT_ONLY and audio.ready(), sample_audio=not TEXT_ONLY and DEMO_AUDIO.is_file(),
+        deepagents=configured(), text_only=TEXT_ONLY, status="ok", rules=RULES
     )
 
 
@@ -169,6 +186,8 @@ def sample_audio():
 
 @api.post("/transcribe")
 def transcribe(file: UploadFile = File(), speakers: int = Form(0, ge=0, le=20)):
+    if TEXT_ONLY:
+        raise HTTPException(404, "此部署仅支持文字和文件转写")
     if file.size and file.size > audio.MAX_UPLOAD:
         raise ValueError("文件超过 256 MB，请压缩或拆分后重试")
 

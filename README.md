@@ -16,6 +16,10 @@ python3 -m uvicorn backend.main:app --host 127.0.0.1 --port 8765
 
 **只用文字或 Excel 即可跑通流程。** 如需录音转写，请另外准备 FFmpeg，运行 `python3 scripts/models.py` 下载并校验本地语音模型，完成后重启服务。仓库不分发模型权重或录音文件。
 
+## 云端部署
+
+如需用 Vercel 托管前端，并以持久磁盘运行 FastAPI，请参阅 [部署说明](deploy/README.md)。
+
 ## 试用合成数据
 
 第一次启动会从 [合成示例工作簿](data/demo.xlsx) 载入三场虚构会议，共 14 条发言。设置 `HUB_SEED=0` 可以保留空库。在「新建会议 → 上传转写」点击「试用合成示例工作簿」也能选取其中一场。

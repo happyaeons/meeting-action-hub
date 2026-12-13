@@ -98,7 +98,7 @@ export function Importer({
   const [fresh, rerun] = useState(false)
   const [sample, demo] = useState(false)
   const [mode, choose] = useState<'audio' | 'text' | 'file'>(
-    params.get('input') === 'text' ? 'text' : params.get('input') === 'file' && !initial ? 'file' : 'audio',
+    params.get('input') === 'text' ? 'text' : health.text_only || (params.get('input') === 'file' && !initial) ? 'file' : 'audio',
   )
   const [title, name] = useState(appointment?.title || ''),
     [project, setProject] = useState(appointment?.project || saved?.project || ''),
@@ -625,10 +625,10 @@ export function Importer({
       <div className="import-grid">
         <section className="panel import-body">
           <div className="tabs">
-            <button disabled={!!busy} className={isAudio ? 'selected' : ''} onClick={() => swap('audio')}>
+            {!health.text_only && <button disabled={!!busy} className={isAudio ? 'selected' : ''} onClick={() => swap('audio')}>
               <AudioLines />
               会议录音
-            </button>
+            </button>}
             <button
               disabled={!!busy}
               className={mode === 'text' ? 'selected' : ''}
