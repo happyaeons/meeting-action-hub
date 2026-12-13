@@ -109,6 +109,7 @@ def health():
     models = model_options()
     return dict(
         audio=not TEXT_ONLY and audio.ready(),
+        sample_workbook=SAMPLE.is_file(),
         sample_audio=not TEXT_ONLY and DEMO_AUDIO.is_file(),
         deepagents=bool(models),
         models=models,

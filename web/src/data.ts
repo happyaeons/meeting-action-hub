@@ -103,6 +103,7 @@ export type Trashed = Pick<
 export type Health = {
   audio: boolean
   text_only?: boolean
+  sample_workbook?: boolean
   sample_audio?: boolean
   deepagents: boolean
   models?: string[]

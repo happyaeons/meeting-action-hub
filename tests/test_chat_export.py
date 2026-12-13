@@ -14,7 +14,7 @@ from backend.export import actions_csv
 MEET = "/api/v1/meetings"
 
 
-def test_task_csv_and_formula_escaping(client):
+def test_task_csv_and_formula_escaping(client, sample_workbook):
     main.db.seed()
     m = next(m for m in client.get(MEET).json() if m["actions"])
     response = client.get(f"{MEET}/{m['id']}/export.csv")
@@ -31,7 +31,7 @@ def test_task_csv_and_formula_escaping(client):
     assert (row["事项"], row["负责人"], row["说明"]) == ("' =1+2", "'@bad", 'a,"b"\nc')
 
 
-def test_chat_uses_selected_model_separately_from_saved_meeting(client, monkeypatch):
+def test_chat_uses_selected_model_separately_from_saved_meeting(client, monkeypatch, sample_workbook):
     import langchain_openai
 
     main.db.seed()

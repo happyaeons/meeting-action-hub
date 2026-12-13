@@ -361,7 +361,23 @@ def test_correction_and_partial_cancellation():
     assert a["raw"] == "周二" and "1.5版" in a["title"]
 
 
-def test_sample_roundtrip(client):
+def test_missing_samples_keep_workspace_usable(client, monkeypatch, tmp_path):
+    from backend import main, storage
+
+    missing = tmp_path / "absent.xlsx"
+    monkeypatch.setattr(storage, "SAMPLE", missing)
+    monkeypatch.setattr(main, "SAMPLE", missing)
+    monkeypatch.setattr(main, "DEMO_AUDIO", tmp_path / "absent.mp3")
+    main.db.seed()
+    health = client.get(BASE + "health").json()
+    assert not health["sample_workbook"] and not health["sample_audio"]
+    assert client.get(BASE + "sample.xlsx").status_code == 404
+    assert client.get(BASE + "sample.mp3").status_code == 404
+    assert client.get(MEET).json() == []
+    assert create(client, "小李：我明天提交报告。")["actions"][0]["owner"] == "小李"
+
+
+def test_sample_roundtrip(client, sample_workbook):
     from openpyxl import load_workbook
 
     from backend.storage import SAMPLE
@@ -371,6 +387,7 @@ def test_sample_roundtrip(client):
         original = {i: r for i, r in enumerate(book["转写文本"].values, 1) if i > 1 and r[4]}
     finally:
         book.close()
+    assert client.get(BASE + "health").json()["sample_workbook"]
     sample = client.get(BASE + "sample.xlsx")
     assert sample.status_code == 200 and sample.content == SAMPLE.read_bytes()
     ms = client.post(BASE + "import", files={"file": (SAMPLE.name, sample.content)}).json()
@@ -418,7 +435,7 @@ def test_unattached_recording_expiry(client):
     assert other.is_file() and not draft.exists()
 
 
-def test_unchanged_legacy_sample_not_duplicated(tmp_path):
+def test_unchanged_legacy_sample_not_duplicated(tmp_path, sample_workbook):
     from sqlalchemy import update
 
     from backend.storage import Database, fingerprint, meeting, sample_sources

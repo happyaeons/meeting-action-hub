@@ -11,7 +11,7 @@ from openpyxl import Workbook
 from backend import audio
 from backend.dates import normalize
 from backend.notes import analyze_local
-from backend.storage import SAMPLE, Database
+from backend.storage import Database
 from backend.transcripts import parse_text, read_file, stamp_ms
 from backend.validate import validated
 
@@ -175,8 +175,8 @@ def test_invalid_model_evidence():
         validated(data, rows, "2026-12-10")
 
 
-def test_workbook():
-    data = read_file(SAMPLE.name, SAMPLE.read_bytes())
+def test_workbook(sample_workbook):
+    data = read_file(sample_workbook.name, sample_workbook.read_bytes())
     assert [len(m["rows"]) for m in data] == [4, 6, 4]
     first, second, third = [analyze(m["text"], m["date"]) for m in data]
     assert [d["status"] for d in first["decisions"]] == ["decided", "under_discussion"]
@@ -389,7 +389,7 @@ def test_upgrade_and_empty_restart(tmp_path):
     assert not db.meetings()
 
 
-def test_meeting_chat_scopes_context_and_validates_citations(client, monkeypatch):
+def test_meeting_chat_scopes_context_and_validates_citations(client, monkeypatch, sample_workbook):
     from types import SimpleNamespace
 
     import langchain_openai

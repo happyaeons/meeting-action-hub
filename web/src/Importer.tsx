@@ -783,7 +783,7 @@ export function Importer({
                     <span className="muted">已知人数时，可先指定再上传。</span>
                   </div>
                 )}
-                {!target && !rows.length && !busy && (
+                {!target && !rows.length && !busy && (offerAudio || health.sample_workbook) && (
                   <button type="button" className="demo" onClick={loadDemo}>
                     {offerAudio ? <AudioLines /> : <FileText />}
                     {offerAudio ? '试用 20 秒双人合成录音' : '试用合成示例工作簿'}

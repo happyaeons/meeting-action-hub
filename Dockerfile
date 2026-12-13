@@ -11,7 +11,9 @@ COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/ backend/
 COPY scripts/ scripts/
-COPY data/ data/
+# A local checkout may omit the optional synthetic workbook.
+RUN --mount=type=bind,target=/context \
+    if [ -f /context/data/demo.xlsx ]; then mkdir -p data && cp /context/data/demo.xlsx data/; fi
 COPY deploy/start-backend.sh /usr/local/bin/start-backend
 
 RUN useradd --create-home --uid 10001 hub \

@@ -8,6 +8,9 @@ from backend.validate import validated
 
 
 def main():
+    if not SAMPLE.is_file():
+        print("未安装可选的合成示例工作簿，跳过示例报告。")
+        return
     rows = read_excel(SAMPLE.read_bytes())
     doc = [
         "# 合成示例核验",
